@@ -1,5 +1,6 @@
 // DOM overlay: start screen, status line, hover label, movie modal and sound button.
 import { isMuted, playClick, playTick, startAudio, toggleMute } from './audio.js';
+import { isTouch } from './device.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -42,7 +43,7 @@ export function showModal(movie) {
 }
 
 function showMute() {
-  $('mute').textContent = isMuted() ? 'Sound: off (M)' : 'Sound: on (M)';
+  $('mute').textContent = `Sound: ${isMuted() ? 'off' : 'on'}${isTouch ? '' : ' (M)'}`;
   $('mute').setAttribute('aria-pressed', String(isMuted()));
 }
 
@@ -54,6 +55,11 @@ function flipMute() {
 
 for (const id of ['enter', 'close']) $(id).addEventListener('click', startAudio);
 $('mute').addEventListener('click', flipMute);
+if (isTouch) {
+  $('help').textContent = 'Hold the arrows to walk, drag to look, tap a movie to inspect it.';
+  // There is no Enter click here, so any touch unlocks sound (iOS wants the finger lifting).
+  for (const type of ['pointerdown', 'touchend']) document.addEventListener(type, startAudio, true);
+}
 document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) flipMute();
 });

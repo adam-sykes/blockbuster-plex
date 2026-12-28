@@ -21,7 +21,14 @@ A low-poly, first-person browser app for browsing a Plex movie library like an o
 | Esc | Pause, or close the movie details |
 | M | Mute or unmute (remembered between visits) |
 
-A mouse and keyboard are needed; there are no touch controls.
+On phones and tablets (a touch main pointer):
+
+| Input | Action |
+| --- | --- |
+| D-pad | Walk; corners are diagonals |
+| Drag | Look |
+| Tap a case | Inspect the movie |
+| ☰ Menu | Pause, or log out |
 
 ## How movies are shelved
 

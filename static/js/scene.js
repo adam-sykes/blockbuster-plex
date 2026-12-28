@@ -1,5 +1,6 @@
 // Renderer, camera, lights and the static store geometry.
 import * as THREE from 'three';
+import { isTouch } from './device.js';
 import { GONDOLA, GONDOLA_TIERS, LOT, WALL_SHELF_DEPTH, WALL_TIERS } from './layout.js';
 import { canvasTexture, carpetTexture, ceilingTexture, skyTexture } from './textures.js';
 
@@ -10,7 +11,7 @@ export const YELLOW = 0xffcc00;
 const STEEL = 0x666b76; // shelves and posts
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2)); // phones are fill-rate bound
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
 

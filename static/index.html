@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Blockbuster Plex</title>
 <link rel="stylesheet" href="/static/css/styles.css">
 <script type="importmap">
@@ -19,6 +19,21 @@
 <div id="hover" hidden></div>
 <button id="mute" type="button" hidden>Sound: on (M)</button>
 
+<div id="touch-hud" hidden>
+  <button id="menu" type="button">&#9776; Menu</button>
+  <div id="dpad" role="group" aria-label="Walk">
+      <span class="diagonal">↖&#xFE0E;</span>
+      <span>▲&#xFE0E;</span>
+      <span class="diagonal">↗&#xFE0E;</span>
+      <span>◀&#xFE0E;</span>
+      <span></span>
+      <span>▶&#xFE0E;</span>
+      <span class="diagonal">↙&#xFE0E;</span>
+      <span>▼&#xFE0E;</span>
+      <span class="diagonal">↘&#xFE0E;</span>
+  </div>
+</div>
+
 <div id="gate" class="screen" hidden>
   <div class="panel card">
     <p class="stripe">BLOCKBUSTER PLEX</p>
@@ -32,7 +47,7 @@
 <div id="start" class="screen" hidden>
   <div class="panel">
     <h1>BLOCKBUSTER PLEX</h1>
-    <p>WASD to walk, mouse to look, click a movie to inspect it, Esc to pause.</p>
+    <p id="help">WASD to walk, mouse to look, click a movie to inspect it, Esc to pause.</p>
     <p id="status">Stocking the shelves...</p>
     <button id="enter">Enter the store</button>
     <button id="logout" type="button" hidden>Log out</button>
