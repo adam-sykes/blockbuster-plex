@@ -86,6 +86,159 @@ export function skyTexture() {
   return texture;
 }
 
+const SNACK_ART = [ // name, background, lettering
+  ['CHOCO\nDROPS', '#6b2d1a', '#ffd86b'],
+  ['SOUR\nWORMS', '#2bb24c', '#fff200'],
+  ['GUMMY\nBEARS', '#e23b7a', '#ffffff'],
+  ['MALT\nBALLS', '#f2a900', '#4a1d00'],
+  ['FRUIT\nCHEWS', '#7b3fd1', '#ffe95c'],
+  ['CARAMEL\nBITES', '#1668c7', '#ffffff'],
+  ['RED\nROPES', '#d6252b', '#ffffff'],
+  ['MINT\nPATTIES', '#0c8f86', '#e9fffb'],
+];
+export const SNACKS = SNACK_ART.length;
+export const POPCORN_WRAPS = 2;
+
+function card(ctx, w, h, lines, background, color, size) {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(9, 9, w - 18, h - 18);
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${size}px system-ui, sans-serif`;
+  lines.forEach((line, i) => ctx.fillText(line, w / 2, h / 2 + (i - (lines.length - 1) / 2) * size * 1.1, w - 28));
+}
+
+// A point-of-sale screen, frozen mid-checkout.
+function posScreen(ctx) {
+  ctx.fillStyle = '#05208a';
+  ctx.fillRect(0, 0, 320, 256);
+  ctx.fillStyle = '#ffcc00';
+  ctx.fillRect(8, 8, 304, 40);
+  ctx.fillStyle = '#05208a';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.font = 'italic 900 28px system-ui, sans-serif';
+  ctx.fillText('BLOCKBUSTER', 160, 29);
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 19px monospace';
+  [['#ffffff', 'MEMBER  #0042-1987'], ['#7dffb0', 'NEW RELEASE   3.99'], ['#7dffb0', 'FAVORITE      1.99'],
+    ['#7dffb0', 'POPCORN       1.49']].forEach(([color, line], i) => {
+    ctx.fillStyle = color;
+    ctx.fillText(line, 18, 76 + i * 28);
+  });
+  ctx.fillStyle = '#ffcc00';
+  ctx.fillRect(18, 184, 284, 3);
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText('TOTAL     $7.47', 18, 207);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText('DUE BACK: 2 NIGHTS_', 18, 238);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.18)'; // scan lines
+  for (let y = 0; y < 256; y += 4) ctx.fillRect(0, y, 320, 1.5);
+}
+
+// Screens, signs and snack wrappers for the checkout counter, all in one texture.
+// `cells` maps a name to [u, v, width, height] within it.
+export function counterAtlas() {
+  const size = 1024;
+  const cells = {};
+  const texture = canvasTexture(size, size, (ctx) => {
+    const cell = (name, x, y, w, h, draw) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.clip();
+      draw();
+      ctx.restore();
+      // Inset two texels, so neighbours do not bleed in at a distance.
+      cells[name] = [(x + 2) / size, 1 - (y + h - 2) / size, (w - 4) / size, (h - 4) / size];
+    };
+    cell('screen', 0, 0, 320, 256, () => posScreen(ctx));
+    cell('rewind', 320, 0, 384, 192, () => card(ctx, 384, 192, ['BE KIND,', 'REWIND'], '#ffcc00', '#0a2472', 66));
+    cell('nextRegister', 0, 256, 512, 180,
+      () => card(ctx, 512, 180, ['NEXT REGISTER', 'PLEASE'], '#0a2472', '#ffcc00', 58));
+    cell('returns', 512, 256, 512, 104, () => card(ctx, 512, 104, ['VIDEO RETURNS'], '#ffcc00', '#0a2472', 56));
+    SNACK_ART.forEach(([name, background, color], i) => {
+      cell(`snack${i}`, i * 128, 512, 128, 192, () => {
+        card(ctx, 128, 192, name.split('\n'), background, color, 30);
+        ctx.fillStyle = color;
+        for (let dot = 0; dot < 5; dot += 1) {
+          ctx.beginPath();
+          ctx.arc(24 + dot * 20, 160, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    });
+    // Popcorn wraps go right round a tub: red and white stripes, the name twice.
+    [['#d6252b', 'POPCORN'], ['#1668c7', 'BUTTER']].forEach(([color, name], i) => {
+      cell(`popcorn${i}`, i * 512, 704, 512, 160, () => {
+        for (let stripe = 0; stripe < 16; stripe += 1) {
+          ctx.fillStyle = stripe % 2 ? '#ffffff' : color;
+          ctx.fillRect(stripe * 32, 0, 32, 160);
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 38px system-ui, sans-serif';
+        for (const x of [128, 384]) {
+          ctx.fillStyle = '#ffcc00';
+          ctx.fillRect(x - 96, 52, 192, 56);
+          ctx.fillStyle = '#0a2472';
+          ctx.fillText(name, x, 82, 180);
+        }
+      });
+    });
+  });
+  texture.anisotropy = 8;
+  return { texture, cells };
+}
+
+// The promo still showing on every ceiling TV.
+export const tvPromoTexture = () => canvasTexture(512, 384, (ctx) => {
+  const glow = ctx.createRadialGradient(256, 192, 40, 256, 192, 320);
+  glow.addColorStop(0, '#2b5cff');
+  glow.addColorStop(1, '#06125a');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 512, 384);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 46px system-ui, sans-serif';
+  ctx.fillText('MAKE IT A', 256, 62);
+  ctx.fillStyle = '#ffcc00';
+  ctx.font = 'italic 900 68px system-ui, sans-serif';
+  ctx.fillText('BLOCKBUSTER', 256, 137, 480);
+  ctx.fillText('NIGHT', 256, 212);
+  ctx.fillRect(0, 276, 512, 76);
+  ctx.fillStyle = '#0a2472';
+  ctx.font = '900 46px system-ui, sans-serif';
+  ctx.fillText('NEW RELEASES', 256, 316, 480);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.15)'; // scan lines
+  for (let y = 0; y < 384; y += 4) ctx.fillRect(0, y, 512, 1.5);
+});
+
+// The sign over the video drop chute.
+export const videoDropTexture = () => canvasTexture(512, 288, (ctx) => {
+  ctx.fillStyle = '#ffcc00';
+  ctx.fillRect(0, 0, 512, 288);
+  ctx.fillStyle = '#0a2472';
+  ctx.fillRect(14, 14, 484, 260);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffcc00';
+  ctx.font = '900 82px system-ui, sans-serif';
+  ctx.fillText('24 HOUR', 256, 74, 450);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 66px system-ui, sans-serif';
+  ctx.fillText('VIDEO DROP', 256, 160, 450);
+  ctx.font = '700 44px system-ui, sans-serif';
+  ctx.fillText('RETURNS  \u25bc', 256, 232, 450);
+});
+
 // A torn video-rental ticket; everything outside its outline is transparent.
 export const marqueeTexture = () => canvasTexture(1024, 256, (ctx) => {
   const outline = (inset) => {

@@ -3,13 +3,15 @@
 import * as THREE from 'three';
 import { APRON, LOT } from './layout.js';
 import { anisotropy, BLUE, paintedBoxes, scene, YELLOW } from './scene.js';
-import { asphaltTexture, marqueeTexture, sidewalkTexture } from './textures.js';
+import { asphaltTexture, marqueeTexture, sidewalkTexture, videoDropTexture } from './textures.js';
 
 const FRAME = 0x3a4155;
 const CURB = 0xb9952b;
 const PAINT = 0x9a9c9f;
 const FACADE = 0x171a29;
 const LIT_WINDOW = 0x4a3f2a;
+const METAL = 0x8d939f;
+const CHROME = 0xc9ced8;
 
 export function glassMaterial() {
   // No depth writes, so the glass never hides the posters and signs behind it.
@@ -37,8 +39,27 @@ function ground(texture, halfWidth, z0, z1, y, near, far) {
   scene.add(mesh);
 }
 
-// Builds everything outside. Returns the meshes that block picking: the glass.
-export function buildExterior({ halfX, maxZ, door }) {
+// The through-the-wall video drop: a solid panel in place of the lower glass, and a
+// metal chute on its street face.
+function videoDrop({ x, width, height, reach }, maxZ) {
+  const out = maxZ + 0.11; // the panel's street face; it covers the mullions and glass
+  const box = (w, h, d, y, z, color) => [w, h, d, x, y, z, color];
+  return [
+    box(width, height, 0.12, height / 2, maxZ + 0.05, METAL),
+    box(width, height, 0.008, height / 2, maxZ - 0.012, BLUE), // seen from inside
+    box(width + 0.06, 0.05, 0.14, height + 0.025, maxZ + 0.05, YELLOW),
+    // Chute: surround, mouth, hood above and lip below.
+    box(0.62, 0.3, 0.04, 0.7, out + 0.02, CHROME),
+    box(0.46, 0.07, 0.008, 0.73, out + 0.044, 0x08090d),
+    box(0.56, 0.03, reach - 0.01, 0.815, out + (reach - 0.01) / 2, CHROME),
+    box(0.52, 0.025, 0.09, 0.675, out + 0.075, CHROME),
+    box(0.1, 0.02, 0.008, 0.6, out + 0.044, 0x3a4155), // key plate
+  ];
+}
+
+// Builds everything outside. Returns the meshes that block picking: the solid
+// frontage (with the video drop) and the glass.
+export function buildExterior({ halfX, maxZ, door, dropBox }) {
   const width = halfX * 2;
   const face = maxZ + 0.05; // middle of the storefront
   const sideWidth = halfX - door.halfWidth;
@@ -81,7 +102,14 @@ export function buildExterior({ halfX, maxZ, door }) {
         i % 3 === 1 ? LIT_WINDOW : 0x0c0f1a]);
     }
   }
-  paintedBoxes(list, THREE.MeshBasicMaterial);
+  list.push(...videoDrop(dropBox, maxZ));
+  const solid = paintedBoxes(list, THREE.MeshBasicMaterial);
+
+  const dropSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.8, 0.45), new THREE.MeshBasicMaterial({ map: videoDropTexture() }));
+  dropSign.material.map.anisotropy = anisotropy;
+  dropSign.position.set(dropBox.x, 1.17, maxZ + 0.112);
+  scene.add(dropSign);
 
   const marquee = new THREE.Mesh(
     new THREE.PlaneGeometry(6, 1.5),
@@ -101,5 +129,5 @@ export function buildExterior({ halfX, maxZ, door }) {
   panes.forEach(([w, h, x, y], i) => glass.setMatrixAt(i, matrix.makeScale(w, h, 1).setPosition(x, y, face + 0.02)));
   glass.computeBoundingSphere();
   scene.add(glass);
-  return [glass];
+  return [solid, glass];
 }

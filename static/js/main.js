@@ -7,6 +7,7 @@ import { buildExterior } from './exterior.js';
 import { computeLayout } from './layout.js';
 import { buildRoom, camera, renderer, scene } from './scene.js';
 import { loadLibrary, stockShelves } from './shelf.js';
+import { buildTVs } from './tvs.js';
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -27,6 +28,7 @@ const library = await loadLibrary();
 const layout = computeLayout(library.movies);
 const solids = [
   ...buildRoom(layout), ...buildExterior(layout), ...buildDoors(layout), ...buildCounter(layout),
+  ...buildTVs(layout),
 ];
 stockShelves(library, layout);
 setRoom(layout, solids);

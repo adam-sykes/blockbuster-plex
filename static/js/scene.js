@@ -32,14 +32,15 @@ scene.add(fill);
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
-// Boxes, each [w, h, d, x, y, z, colour], in one draw call.
+// Boxes, each [w, h, d, x, y, z, colour, yaw = 0], in one draw call.
 export function paintedBoxes(list, Material = THREE.MeshLambertMaterial) {
   if (!list.length) return null;
   const mesh = new THREE.InstancedMesh(unitBox, new Material(), list.length);
   const matrix = new THREE.Matrix4();
   const paint = new THREE.Color();
-  list.forEach(([w, h, d, x, y, z, color], i) => {
-    mesh.setMatrixAt(i, matrix.makeScale(w, h, d).setPosition(x, y, z));
+  const size = new THREE.Vector3();
+  list.forEach(([w, h, d, x, y, z, color, yaw = 0], i) => {
+    mesh.setMatrixAt(i, matrix.makeRotationY(yaw).scale(size.set(w, h, d)).setPosition(x, y, z));
     mesh.setColorAt(i, paint.set(color));
   });
   mesh.computeBoundingSphere();

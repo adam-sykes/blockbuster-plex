@@ -20,7 +20,7 @@ const ENDCAP_SLOT = 0.42;
 const ENDCAP_DEPTH = GONDOLA.end + GONDOLA.ledge;
 const CASE_FROM_CENTRE = GONDOLA.core / 2 + 0.16; // gondola centre line to side case
 const CASE_LIFT = 0.25; // shelf surface to centre of a leaning, scaled case
-const FIRST_ROW_Z = -1.2; // front face of the first row of endcaps
+const FIRST_ROW_Z = -2.5; // front face of the first row of endcaps
 const MAX_Z = 3.5;
 const MAX_COPIES = 4;
 const CORNER = 0.6; // wall shelf space lost at each corner
@@ -30,11 +30,20 @@ const DOOR = { halfWidth: 1.2, height: 2.5 };
 export const APRON = 8; // sidewalk depth outside the storefront
 export const LOT = 12; // how far outside the storefront a walker can get
 const SPAWN_OUT = 7;
-// The L-shaped checkout counter, front right: a leg facing the doors, one facing the store.
+// The L-shaped checkout counter, front right: a long leg with three stations facing
+// -x, and a short return at its far end. It stays 2 m from the doorway, the right
+// wall shelving (in the narrowest store) and the first row of gondolas.
 const COUNTER = [
-  { minX: 3.2, maxX: 3.8, minZ: 1, maxZ: 2.8 },
-  { minX: 3.8, maxX: 4.55, minZ: 1, maxZ: 1.6 },
+  { minX: 3.2, maxX: 3.8, minZ: -0.5, maxZ: 2.8 },
+  { minX: 3.8, maxX: 4.55, minZ: -0.5, maxZ: 0.1 },
 ];
+// The standing gumball machine, between the counter's end and the storefront.
+const GUMBALL = { x: 3.43, z: 3.15, half: 0.23 };
+// The video drop in the storefront: a solid panel, with a chute `reach` m proud of it.
+const DROP_BOX = { x: 4.5, width: 1.2, height: 1.5, reach: 0.14 };
+// Ceiling TVs hang with their lowest point above the genre signs, so never hide them.
+const TV_HEIGHT = 3;
+const TV_FROM_BACK_WALL = 1.6;
 
 const newest = (a, b) => (b.added_at ?? 0) - (a.added_at ?? 0);
 const byTitle = (a, b) => String(a.title_sort).localeCompare(String(b.title_sort));
@@ -187,11 +196,31 @@ export function computeLayout(movies) {
     }
   });
 
+  // Ceiling TVs as { x, y, z, yaw }, yaw 0 facing the entrance: down the aisles
+  // between gondola columns, two facing the counter's customers, and some towards
+  // the back wall, in the gaps between its banners.
+  const tvs = [];
+  const tv = (x, z, yaw = 0) => tvs.push({ x, y: TV_HEIGHT, z, yaw });
+  const aisles = cols > 1
+    ? Array.from({ length: cols - 1 }, (_, i) => (i + 1 - cols / 2) * pitchX)
+    : [-pitchX / 2, pitchX / 2];
+  for (let row = 0; row < rows; row += 1) {
+    for (const x of aisles) tv(x, FIRST_ROW_Z - row * pitchZ - 1.2);
+  }
+  for (const z of [0.3, 1.9]) tv(4.25, z, -Math.PI / 2);
+  const bannerCount = (run) => Math.max(1, Math.round(run.columns * SLOT_WIDTH / 6));
+  const span = backWall.columns * SLOT_WIDTH;
+  for (let i = 0; i <= bannerCount(backWall); i += 1) {
+    const [x, z] = backWall.at(i * span / bannerCount(backWall));
+    const limit = room.halfX - 1.5;
+    tv(Math.max(-limit, Math.min(limit, x)), z + TV_FROM_BACK_WALL);
+  }
+
   // "NEW RELEASES" banners, evenly spaced and flat against the three walls.
   const back = WALL_SHELF_DEPTH / 2 - 0.07;
   for (const run of runs) {
     const length = run.columns * SLOT_WIDTH;
-    const count = Math.max(1, Math.round(length / 6));
+    const count = bannerCount(run);
     for (let i = 0; i < count; i += 1) {
       const [x, z] = run.at((i + 0.5) * length / count);
       signs.push({
@@ -220,6 +249,9 @@ export function computeLayout(movies) {
     aabb(halfX, halfX + 1, front, lotZ + 1),
     aabb(-halfX, halfX, lotZ, lotZ + 1),
     ...COUNTER,
+    aabb(GUMBALL.x - GUMBALL.half, GUMBALL.x + GUMBALL.half, GUMBALL.z - GUMBALL.half, GUMBALL.z + GUMBALL.half),
+    // The video drop: its panel, and the chute out on the sidewalk.
+    aabb(DROP_BOX.x - DROP_BOX.width / 2, DROP_BOX.x + DROP_BOX.width / 2, maxZ, front + DROP_BOX.reach),
     // Wall shelving.
     aabb(-halfX, -halfX + WALL_SHELF_DEPTH, minZ, sideShelfEnd),
     aabb(halfX - WALL_SHELF_DEPTH, halfX, minZ, sideShelfEnd),
@@ -231,7 +263,8 @@ export function computeLayout(movies) {
 
   // Start on the sidewalk, facing the doors.
   const spawn = { x: 0, z: maxZ + SPAWN_OUT };
-  return { ...room, spawn, placements, gondolas, signs, colliders, sideShelfEnd, door, counter: COUNTER };
+  return { ...room, spawn, placements, gondolas, signs, colliders, sideShelfEnd, door, counter: COUNTER,
+    gumball: GUMBALL, dropBox: DROP_BOX, tvs };
 }
 
 // True if a walker of the given radius at (x, z) would overlap a wall or fixture.
