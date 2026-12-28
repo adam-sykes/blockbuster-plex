@@ -2,13 +2,61 @@
 // One instanced mesh for the sets and mounts, one for the screens.
 import * as THREE from 'three';
 import { scene } from './scene.js';
-import { tvPromoTexture } from './textures.js';
+import { promoScreen } from './textures.js';
 
 const CEILING = 3.6;
 const TILT = (18 * Math.PI) / 180;
 const CASE = 0x3b3e45;
 const CASE_DARK = 0x2a2c32;
 const STEEL = 0x9aa0ac;
+const SLIDE_MS = 7000;
+const STATIC_MS = 300;
+const STATIC_FRAME_MS = 55; // about 18 redraws a second, whatever the display runs at
+const PICKS = 12; // newest releases, and as many top-rated titles
+
+let screen = null;
+let slides = [];
+let current = 0;
+let changeAt = null; // when the slide on screen gives way to the next
+let drawnAt = -Infinity; // the last frame of static
+
+// Store cards alternating with titles from the library.
+function programme(movies) {
+  const cards = [
+    { lines: ['MAKE IT A', 'BLOCKBUSTER', 'NIGHT'], accent: 1 },
+    { lines: ['BE KIND,', 'REWIND'], accent: 1 },
+    { lines: ['NEW RELEASES', 'ON THE WALL'], accent: 0 },
+    ...(movies.some((m) => m.is_4k) ? [{ lines: ['4K ULTRA HD', 'END CAPS'], accent: 0 }] : []),
+  ];
+  const fresh = movies.filter((m) => m.is_new_release)
+    .sort((a, b) => (b.added_at ?? 0) - (a.added_at ?? 0)).slice(0, PICKS);
+  const top = movies.filter((m) => m.rating != null && !fresh.includes(m))
+    .sort((a, b) => b.rating - a.rating).slice(0, PICKS);
+  const picks = Array.from({ length: PICKS }, (_, i) => [
+    fresh[i] && { header: 'NOW PLAYING', movie: fresh[i] },
+    top[i] && { header: 'FEATURED', movie: top[i] },
+  ]).flat().filter(Boolean);
+  if (!picks.length) return cards;
+  // Long enough to get through every pick, repeating the store cards as needed.
+  return Array.from({ length: Math.max(cards.length, picks.length) },
+    (_, i) => [cards[i % cards.length], picks[i % picks.length]]).flat();
+}
+
+// Called every frame; only touches the canvas around a change of slide.
+export function updateTVs(time) {
+  if (!screen) return;
+  changeAt ??= time + SLIDE_MS;
+  if (time < changeAt) return;
+  if (time < changeAt + STATIC_MS) {
+    if (time - drawnAt < STATIC_FRAME_MS) return;
+    drawnAt = time;
+    screen.noise();
+    return;
+  }
+  current = (current + 1) % slides.length;
+  screen.show(slides[current]);
+  changeAt = time + SLIDE_MS;
+}
 
 // Parts of one set, [w, h, d, x, y, z, colour], facing +z about its centre.
 const SET = [
@@ -23,13 +71,16 @@ const SET = [
 ];
 
 // Builds the TVs listed by the layout. Returns the meshes that block picking.
-export function buildTVs({ tvs }) {
+export function buildTVs({ tvs }, movies) {
   if (!tvs.length) return [];
+  slides = programme(movies);
+  screen = promoScreen();
+  screen.show(slides[current]);
   const sets = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), tvs.length * (SET.length + 2));
-  // Swap this material's map (for a video texture, say) to change every screen.
+  // Every screen shows this one material's map.
   const screens = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(0.7, 0.52), new THREE.MeshBasicMaterial({ map: tvPromoTexture() }), tvs.length);
+    new THREE.PlaneGeometry(0.7, 0.52), new THREE.MeshBasicMaterial({ map: screen.texture }), tvs.length);
   screens.name = 'tv-screens';
 
   const tilt = new THREE.Quaternion(), upright = new THREE.Quaternion();

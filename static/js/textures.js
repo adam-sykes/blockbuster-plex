@@ -197,28 +197,103 @@ export function counterAtlas() {
   return { texture, cells };
 }
 
-// The promo still showing on every ceiling TV.
-export const tvPromoTexture = () => canvasTexture(512, 384, (ctx) => {
-  const glow = ctx.createRadialGradient(256, 192, 40, 256, 192, 320);
-  glow.addColorStop(0, '#2b5cff');
-  glow.addColorStop(1, '#06125a');
+// The one screen every ceiling TV shares. `show` paints a slide, `noise` a burst of
+// static over it; either way the same texture is re-uploaded.
+// A slide is { lines, accent } for a store card, or { header, movie } for a title.
+export function promoScreen() {
+  const W = 512, H = 384;
+  const next = random(31);
+  const grain = document.createElement('canvas');
+  grain.width = 128;
+  grain.height = 96;
+  const grainCtx = grain.getContext('2d');
+  const pixels = grainCtx.createImageData(grain.width, grain.height);
+  let ctx = null;
+  const texture = canvasTexture(W, H, (context) => { ctx = context; });
+
+  const scanlines = () => {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+    for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1.5);
+  };
+
+  const background = () => {
+    const glow = ctx.createRadialGradient(256, 192, 40, 256, 192, 320);
+    glow.addColorStop(0, '#2b5cff');
+    glow.addColorStop(1, '#06125a');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+  };
+
+  const text = (line, y, size, color, style = '900') => {
+    ctx.fillStyle = color;
+    ctx.font = `${style} ${size}px system-ui, sans-serif`;
+    ctx.fillText(line, W / 2, y, W - 40);
+  };
+
+  // At most three lines; whatever is left over ends in an ellipsis.
+  const wrap = (words) => {
+    const lines = [];
+    for (const word of words.split(/\s+/)) {
+      const longer = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
+      if (lines.length && ctx.measureText(longer).width <= W - 48) lines[lines.length - 1] = longer;
+      else lines.push(word);
+    }
+    return lines.length > 3 ? [...lines.slice(0, 2), `${lines[2]}\u2026`] : lines;
+  };
+
+  const card = ({ lines, accent }) => {
+    const size = lines.length > 2 ? 68 : 76;
+    lines.forEach((line, i) => text(line, H / 2 + (i - (lines.length - 1) / 2) * size * 1.15,
+      size, i === accent ? '#ffcc00' : '#ffffff', 'italic 900'));
+  };
+
+  const feature = ({ header, movie }) => {
+    ctx.fillStyle = '#ffcc00';
+    ctx.fillRect(0, 26, W, 66);
+    text(header, 61, 42, '#0a2472');
+    ctx.font = '900 52px system-ui, sans-serif';
+    const lines = wrap(String(movie.title).toUpperCase());
+    lines.forEach((line, i) => text(line, 200 + (i - (lines.length - 1) / 2) * 56, 52, '#ffffff'));
+    if (movie.year) text(String(movie.year), 310, 40, '#ffcc00');
+    const genres = (movie.genres ?? []).slice(0, 3).join(' \u00b7 ');
+    if (genres) text(genres, 353, 28, '#cfd8ff', '700');
+  };
+
+  return {
+    texture,
+    show(slide) {
+      background();
+      (slide.movie ? feature : card)(slide);
+      scanlines();
+      texture.needsUpdate = true;
+    },
+    noise() {
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const shade = 40 + next() * 150;
+        pixels.data.set([shade, shade, shade + 30, 255], i);
+      }
+      grainCtx.putImageData(pixels, 0, 0);
+      ctx.globalAlpha = 0.6; // the old slide shows through, so it is not a hard flash
+      ctx.drawImage(grain, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)'; // rolling bar
+      ctx.fillRect(0, next() * H, W, 28);
+      scanlines();
+      texture.needsUpdate = true;
+    },
+  };
+}
+
+// A soft round falloff, for lamp halos and the light they cast on the ground.
+export const glowTexture = () => canvasTexture(128, 128, (ctx) => {
+  const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  glow.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  glow.addColorStop(0.35, 'rgba(255, 255, 255, 0.5)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, 512, 384);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 46px system-ui, sans-serif';
-  ctx.fillText('MAKE IT A', 256, 62);
-  ctx.fillStyle = '#ffcc00';
-  ctx.font = 'italic 900 68px system-ui, sans-serif';
-  ctx.fillText('BLOCKBUSTER', 256, 137, 480);
-  ctx.fillText('NIGHT', 256, 212);
-  ctx.fillRect(0, 276, 512, 76);
-  ctx.fillStyle = '#0a2472';
-  ctx.font = '900 46px system-ui, sans-serif';
-  ctx.fillText('NEW RELEASES', 256, 316, 480);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.15)'; // scan lines
-  for (let y = 0; y < 384; y += 4) ctx.fillRect(0, y, 512, 1.5);
+  ctx.fillRect(0, 0, 128, 128);
 });
 
 // The sign over the video drop chute.

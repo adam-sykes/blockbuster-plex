@@ -1,4 +1,6 @@
-// DOM overlay: start screen, status line, hover label and the movie modal.
+// DOM overlay: start screen, status line, hover label, movie modal and sound button.
+import { isMuted, playClick, playTick, startAudio, toggleMute } from './audio.js';
+
 export const $ = (id) => document.getElementById(id);
 
 export function setStatus(text) {
@@ -8,6 +10,7 @@ export function setStatus(text) {
 export function showHoverTitle(title) {
   $('hover').hidden = title === null;
   $('hover').textContent = title ?? '';
+  if (title !== null) playTick();
 }
 
 export const isModalOpen = () => !$('modal').hidden;
@@ -23,6 +26,7 @@ export function showStart() {
 }
 
 export function showModal(movie) {
+  playClick();
   $('title').textContent = movie.title;
   $('meta').textContent = [
     movie.year,
@@ -36,3 +40,21 @@ export function showModal(movie) {
   $('watch').href = movie.plex_url;
   $('modal').hidden = false;
 }
+
+function showMute() {
+  $('mute').textContent = isMuted() ? 'Sound: off (M)' : 'Sound: on (M)';
+  $('mute').setAttribute('aria-pressed', String(isMuted()));
+}
+
+function flipMute() {
+  startAudio();
+  toggleMute();
+  showMute();
+}
+
+for (const id of ['enter', 'close']) $(id).addEventListener('click', startAudio);
+$('mute').addEventListener('click', flipMute);
+document.addEventListener('keydown', (event) => {
+  if (event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) flipMute();
+});
+showMute();

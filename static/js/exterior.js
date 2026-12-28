@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { APRON, LOT } from './layout.js';
 import { anisotropy, BLUE, paintedBoxes, scene, YELLOW } from './scene.js';
-import { asphaltTexture, marqueeTexture, sidewalkTexture, videoDropTexture } from './textures.js';
+import { asphaltTexture, glowTexture, marqueeTexture, sidewalkTexture, videoDropTexture } from './textures.js';
 
 const FRAME = 0x3a4155;
 const CURB = 0xb9952b;
@@ -12,6 +12,9 @@ const FACADE = 0x171a29;
 const LIT_WINDOW = 0x4a3f2a;
 const METAL = 0x8d939f;
 const CHROME = 0xc9ced8;
+const POLE = 0x4a5064;
+const BULB = 0xffe2a8;
+const POOL_Y = 0.015; // clear of the asphalt and the bay paint
 
 export function glassMaterial() {
   // No depth writes, so the glass never hides the posters and signs behind it.
@@ -57,9 +60,45 @@ function videoDrop({ x, width, height, reach }, maxZ) {
   ];
 }
 
+// Pole, housing and lit lens, as unlit boxes.
+const lampPost = ({ x, z }) => [
+  [0.36, 0.25, 0.36, x, 0.125, z, POLE],
+  [0.11, 3.9, 0.11, x, 2.2, z, POLE],
+  [0.56, 0.16, 0.56, x, 4.23, z, POLE],
+  [0.42, 0.12, 0.42, x, 4.09, z, BULB],
+];
+
+// Each lamp's halo (two crossed cards) and pool of light on the ground, in one draw
+// call. Additive and without depth writes, so no real lights are needed.
+function lampGlow(lamps) {
+  const material = new THREE.MeshBasicMaterial({
+    map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide, forceSinglePass: true,
+  });
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, lamps.length * 3);
+  const dummy = new THREE.Object3D();
+  const paint = new THREE.Color();
+  let next = 0;
+  const add = (x, y, z, rx, ry, size, strength) => {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(rx, ry, 0);
+    dummy.scale.setScalar(size);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(next, dummy.matrix);
+    mesh.setColorAt(next, paint.set(BULB).multiplyScalar(strength));
+    next += 1;
+  };
+  for (const { x, z } of lamps) {
+    for (const yaw of [Math.PI / 4, -Math.PI / 4]) add(x, 4.09, z, 0, yaw, 1.5, 0.3);
+    add(x, POOL_Y, z, -Math.PI / 2, 0, 6, 0.22);
+  }
+  mesh.computeBoundingSphere();
+  scene.add(mesh);
+}
+
 // Builds everything outside. Returns the meshes that block picking: the solid
 // frontage (with the video drop) and the glass.
-export function buildExterior({ halfX, maxZ, door, dropBox }) {
+export function buildExterior({ halfX, maxZ, door, dropBox, lamps }) {
   const width = halfX * 2;
   const face = maxZ + 0.05; // middle of the storefront
   const sideWidth = halfX - door.halfWidth;
@@ -103,6 +142,8 @@ export function buildExterior({ halfX, maxZ, door, dropBox }) {
     }
   }
   list.push(...videoDrop(dropBox, maxZ));
+  list.push(...lamps.flatMap(lampPost));
+  lampGlow(lamps);
   const solid = paintedBoxes(list, THREE.MeshBasicMaterial);
 
   const dropSign = new THREE.Mesh(

@@ -1,5 +1,6 @@
 // Double glass doors that slide apart when someone is near.
 import * as THREE from 'three';
+import { playChime } from './audio.js';
 import { glassMaterial } from './exterior.js';
 import { scene, YELLOW } from './scene.js';
 
@@ -7,11 +8,14 @@ const REACH = 2.5; // metres from the doorway that opens them
 const SPEED = 1.8; // fraction of the travel per second
 const PASSABLE = 0.9;
 const TRAVEL = 1.1; // metres each leaf slides
+const CHIME_GAP = 3000; // ms; dithering on the threshold does not ring again
 
 let door = null;
 let glass = null;
 let frames = null;
 let openness = 0;
+let wasNear = false;
+let chimedAt = -Infinity;
 const matrix = new THREE.Matrix4();
 
 // Each leaf's frame and push bar: [w, h, x from the leaf's middle, y], x mirrored per side.
@@ -57,6 +61,11 @@ export function buildDoors(layout) {
 export function updateDoors(delta, position) {
   if (!door) return;
   const near = Math.abs(position.z - door.z) < REACH && Math.abs(position.x) < door.halfWidth + 1;
+  if (near && !wasNear && performance.now() - chimedAt > CHIME_GAP) {
+    chimedAt = performance.now();
+    playChime();
+  }
+  wasNear = near;
   const next = Math.min(1, Math.max(0, openness + (near ? delta : -delta) * SPEED));
   if (next === openness) return;
   openness = next;

@@ -41,6 +41,8 @@ const COUNTER = [
 const GUMBALL = { x: 3.43, z: 3.15, half: 0.23 };
 // The video drop in the storefront: a solid panel, with a chute `reach` m proud of it.
 const DROP_BOX = { x: 4.5, width: 1.2, height: 1.5, reach: 0.14 };
+// Streetlamp footprint (half width), and how far the poles stand in from the lot's edge.
+const LAMP = { half: 0.18, inset: 0.45 };
 // Ceiling TVs hang with their lowest point above the genre signs, so never hide them.
 const TV_HEIGHT = 3;
 const TV_FROM_BACK_WALL = 1.6;
@@ -237,6 +239,8 @@ export function computeLayout(movies) {
   const lotZ = maxZ + LOT;
   // `open` is kept up to date by doors.js; the doorway is solid until it is true.
   const door = { ...DOOR, z: maxZ, open: false, collider: aabb(-DOOR.halfWidth, DOOR.halfWidth, maxZ, front) };
+  // Streetlamps in the two far corners and midway along the far kerb.
+  const lamps = [-halfX + LAMP.inset, 0, halfX - LAMP.inset].map((x) => ({ x, z: lotZ - LAMP.inset }));
   const colliders = [
     // Walls, and the storefront either side of the doorway.
     aabb(-halfX - 1, -halfX, minZ - 1, front),
@@ -249,6 +253,7 @@ export function computeLayout(movies) {
     aabb(halfX, halfX + 1, front, lotZ + 1),
     aabb(-halfX, halfX, lotZ, lotZ + 1),
     ...COUNTER,
+    ...lamps.map(({ x, z }) => aabb(x - LAMP.half, x + LAMP.half, z - LAMP.half, z + LAMP.half)),
     aabb(GUMBALL.x - GUMBALL.half, GUMBALL.x + GUMBALL.half, GUMBALL.z - GUMBALL.half, GUMBALL.z + GUMBALL.half),
     // The video drop: its panel, and the chute out on the sidewalk.
     aabb(DROP_BOX.x - DROP_BOX.width / 2, DROP_BOX.x + DROP_BOX.width / 2, maxZ, front + DROP_BOX.reach),
@@ -264,7 +269,7 @@ export function computeLayout(movies) {
   // Start on the sidewalk, facing the doors.
   const spawn = { x: 0, z: maxZ + SPAWN_OUT };
   return { ...room, spawn, placements, gondolas, signs, colliders, sideShelfEnd, door, counter: COUNTER,
-    gumball: GUMBALL, dropBox: DROP_BOX, tvs };
+    gumball: GUMBALL, dropBox: DROP_BOX, tvs, lamps };
 }
 
 // True if a walker of the given radius at (x, z) would overlap a wall or fixture.

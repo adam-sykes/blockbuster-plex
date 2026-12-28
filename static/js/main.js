@@ -1,5 +1,6 @@
 // Entry point: wires the modules together and runs the render loop.
 import * as THREE from 'three';
+import { setIndoors } from './audio.js';
 import { setRoom, updateControls } from './controls.js';
 import { buildCounter } from './counter.js';
 import { buildDoors, updateDoors } from './doors.js';
@@ -7,7 +8,7 @@ import { buildExterior } from './exterior.js';
 import { computeLayout } from './layout.js';
 import { buildRoom, camera, renderer, scene } from './scene.js';
 import { loadLibrary, stockShelves } from './shelf.js';
-import { buildTVs } from './tvs.js';
+import { buildTVs, updateTVs } from './tvs.js';
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -16,19 +17,22 @@ addEventListener('resize', () => {
 });
 
 const timer = new THREE.Timer();
+let layout = null; // until the library has loaded
 renderer.setAnimationLoop((time) => {
   timer.update(time);
   const delta = Math.min(timer.getDelta(), 0.05);
   updateDoors(delta, camera.position);
   updateControls(delta);
+  if (layout) setIndoors(camera.position.z < layout.door.z);
+  updateTVs(time);
   renderer.render(scene, camera);
 });
 
 const library = await loadLibrary();
-const layout = computeLayout(library.movies);
+layout = computeLayout(library.movies);
 const solids = [
   ...buildRoom(layout), ...buildExterior(layout), ...buildDoors(layout), ...buildCounter(layout),
-  ...buildTVs(layout),
+  ...buildTVs(layout, library.movies),
 ];
 stockShelves(library, layout);
 setRoom(layout, solids);
