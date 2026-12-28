@@ -7,6 +7,7 @@ import { buildDoors, updateDoors } from './doors.js';
 import { buildExterior } from './exterior.js';
 import { computeLayout } from './layout.js';
 import { buildNPCs, updateNPCs } from './npcs.js';
+import { buildParking } from './parking.js';
 import { buildRoom, camera, renderer, scene } from './scene.js';
 import { loadLibrary, stockShelves } from './shelf.js';
 import { buildTVs, updateTVs } from './tvs.js';
@@ -39,3 +40,4 @@ const solids = [
 stockShelves(library, layout);
 buildNPCs(layout); // not in solids: they block neither walking nor picking
 setRoom(layout, solids);
+buildParking(layout);

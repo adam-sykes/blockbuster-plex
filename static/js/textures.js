@@ -344,6 +344,7 @@ export const marqueeTexture = () => canvasTexture(1024, 256, (ctx) => {
   ctx.fillText('P L E X   V I D E O', 505, 200, 800);
 });
 
+<<<<<<< HEAD
 // Faces, uniform details, the bee cage's wire and a "Z" for the three cashiers, all in
 // one texture. Everything but the features is clear. `cells` as in counterAtlas().
 export function npcAtlas() {
@@ -501,3 +502,26 @@ export function npcAtlas() {
   texture.anisotropy = 8;
   return { texture, cells };
 }
+=======
+// Every reserved-parking sign, one above the next, in a single texture.
+export const parkingSignsTexture = (spots) => canvasTexture(512, spots.length * 256, (ctx) => {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const line = (text, y, size, color) => {
+    ctx.fillStyle = color;
+    ctx.font = `900 ${size}px system-ui, sans-serif`;
+    ctx.fillText(text, 256, y, 468); // long lines are squeezed to fit
+  };
+  spots.forEach(({ rank, display_name: name, hours }, i) => {
+    const top = i * 256;
+    ctx.fillStyle = '#0a2472';
+    ctx.fillRect(0, top, 512, 256);
+    ctx.strokeStyle = '#ffcc00';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(9, top + 9, 494, 238);
+    line(`RESERVED \u2014 #${rank} STREAMER`, top + 50, 38, '#ffcc00');
+    line(String(name).toUpperCase(), top + 132, 80, '#ffffff');
+    line(`${hours} HRS`, top + 210, 48, '#ffcc00');
+  });
+});
+>>>>>>> main
