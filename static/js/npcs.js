@@ -9,11 +9,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene } from './scene.js';
 import { npcAtlas } from './textures.js';
 
-// Copied from STATIONS in counter.js (which keeps it private): the z of each register,
-// nearest the doors first. Update these if the registers move.
-const STATION_Z = [2.28, 1.24, 0.2];
 const BESIDE = 0.3; // towards the doors from the monitor, so it does not hide or clip them
-// From the counter's back edge to where each stands. The girl leans over, so she
+// From the main run's back edge to where each stands. The girl leans over, so she
 // starts further back, or her head would sink into the back of the monitor.
 const BEHIND = [0.455, 0.32, 0.32];
 
@@ -389,19 +386,19 @@ export function updateNPCs(time, delta, player) {
   fade.needsUpdate = true;
 }
 
-// Stands the three cashiers behind the counter's long leg, facing its customers (-x).
-export function buildNPCs({ counter: [front] }) {
+// Stands the three cashiers behind the counter's main run, facing its customers (-x).
+export function buildNPCs({ counter: [front], stations }) {
   const kit = { boxes: batch(), cones: batch(), decals: batch() };
   const [girl, cage, theo] = [shopGirl, cageMan, terrier].map((make, i) => {
     const root = new THREE.Object3D();
-    root.position.set(front.maxX + BEHIND[i], 0, STATION_Z[i] + BESIDE);
+    root.position.set(front.maxX + BEHIND[i], 0, stations[i].z + BESIDE);
     root.rotation.y = -Math.PI / 2;
     return make(kit, root);
   });
 
   // On the counter between her register and the sign at its end.
   const toy = new THREE.Object3D();
-  toy.position.set(front.minX + 0.2, COUNTER_TOP, STATION_Z[0] + 0.3);
+  toy.position.set(front.minX + 0.2, COUNTER_TOP, stations[0].z + BESIDE);
   toy.rotation.y = -0.25;
   bombchu(kit, toy);
   toy.updateMatrixWorld(true); // it never moves

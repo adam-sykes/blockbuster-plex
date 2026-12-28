@@ -20,7 +20,7 @@ const ENDCAP_SLOT = 0.42;
 const ENDCAP_DEPTH = GONDOLA.end + GONDOLA.ledge;
 const CASE_FROM_CENTRE = GONDOLA.core / 2 + 0.16; // gondola centre line to side case
 const CASE_LIFT = 0.25; // shelf surface to centre of a leaning, scaled case
-const FIRST_ROW_Z = -2.5; // front face of the first row of endcaps
+const FIRST_ROW_Z = -4.1; // front face of the first row of endcaps
 const MAX_Z = 3.5;
 const MAX_COPIES = 4;
 const CORNER = 0.6; // wall shelf space lost at each corner
@@ -33,13 +33,17 @@ const SPAWN_OUT = 14; // behind the VIP stalls, looking between them at the door
 // Reserved stalls along the front kerb, either side of a clear lane to the doors.
 // Distances outwards are from the kerb.
 export const VIP = { lane: 1.5, pitch: 2.4, perSide: 3, sign: 0.2, nose: 0.6 };
-// The L-shaped checkout counter, front right: a long leg with three stations facing
-// -x, and a short return at its far end. It stays 2 m from the doorway, the right
-// wall shelving (in the narrowest store) and the first row of gondolas.
+// The U-shaped checkout counter, front right: a long main run whose customers stand
+// on its -x side, and two wings running from its ends towards the right wall. The
+// cashiers stand inside the U, which stays open to walkers from the wall side.
 const COUNTER = [
-  { minX: 3.2, maxX: 3.8, minZ: -0.5, maxZ: 2.8 },
-  { minX: 3.8, maxX: 4.55, minZ: -0.5, maxZ: 0.1 },
+  { minX: 3.2, maxX: 3.8, minZ: -2.3, maxZ: 2.8 }, // main run
+  { minX: 3.8, maxX: 5.1, minZ: 2.2, maxZ: 2.8 }, // wing nearest the doors
+  { minX: 3.8, maxX: 5.1, minZ: -2.3, maxZ: -1.7 }, // back wing
 ];
+// Where each register's monitor stands on the main run, and how it is angled,
+// nearest the doors first. The cashiers are placed from these too.
+const STATIONS = [1.45, -0.05, -1.55].map((z, i) => ({ x: COUNTER[0].minX + 0.34, z, yaw: [0.2, -0.14, 0.16][i] }));
 // The standing gumball machine, between the counter's end and the storefront.
 const GUMBALL = { x: 3.43, z: 3.15, half: 0.23 };
 // The video drop in the storefront: a solid panel, with a chute `reach` m proud of it.
@@ -240,7 +244,7 @@ export function computeLayout(movies) {
   for (let row = 0; row < rows; row += 1) {
     for (const x of aisles) tv(x, FIRST_ROW_Z - row * pitchZ - 1.2);
   }
-  for (const z of [0.3, 1.9]) tv(4.25, z, -Math.PI / 2);
+  for (const z of [-0.8, 1]) tv(4.25, z, -Math.PI / 2);
   const bannerCount = (run) => Math.max(1, Math.round(run.columns * SLOT_WIDTH / 6));
   const span = backWall.columns * SLOT_WIDTH;
   for (let i = 0; i <= bannerCount(backWall); i += 1) {
@@ -300,7 +304,7 @@ export function computeLayout(movies) {
   // Start on the sidewalk, facing the doors.
   const spawn = { x: 0, z: maxZ + SPAWN_OUT };
   return { ...room, spawn, placements, gondolas, signs, colliders, sideShelfEnd, door, counter: COUNTER,
-    gumball: GUMBALL, dropBox: DROP_BOX, tvs, lamps };
+    stations: STATIONS, gumball: GUMBALL, dropBox: DROP_BOX, tvs, lamps };
 }
 
 // True if a walker of the given radius at (x, z) would overlap a wall or fixture.

@@ -1,4 +1,4 @@
-// The front checkout counter: three registers, an impulse rack in the customer face,
+// The front checkout counter, a U: three registers, an impulse rack in the customer face,
 // a video returns slot, the usual clutter, and a standing gumball machine beside it.
 // All decorative.
 //
@@ -23,14 +23,9 @@ const FACE_LEFT = -Math.PI / 2; // turns a plane to face the customer (-x)
 // full footprint; the fascia and recesses are cut back under it.
 const SKIN = 0.035; // face of the fascia
 const CORE = 0.24; // back of the recesses
-const RETURNS = { minZ: -0.48, maxZ: 0.41 };
-const RACK = { minZ: 0.45, maxZ: 2.76, top: 0.74 };
-const SLOT = { minZ: -0.26, maxZ: 0.2, y: 0.69, h: 0.055 };
-const STATIONS = [ // where each monitor stands along the counter, and how it is angled
-  { z: 2.28, yaw: 0.2 },
-  { z: 1.24, yaw: -0.14 },
-  { z: 0.2, yaw: 0.16 },
-];
+const RETURNS = { minZ: -2.28, maxZ: -0.96 };
+const RACK = { minZ: -0.92, maxZ: 2.76, top: 0.74 };
+const SLOT = { minZ: -2.06, maxZ: -1.6, y: 0.69, h: 0.055 };
 
 // Three wire shelves, each set further back than the one below.
 const SHELVES = [
@@ -57,19 +52,30 @@ function onTop(at, yaw) {
   };
 }
 
-function cabinet(front, side) {
+// A wing from the main run towards the wall, with a trim stripe round its outer faces.
+// `outer` is the z of the face that looks away from the cashiers.
+function wing({ minX, maxX, minZ, maxZ }, face, outer) {
+  const inwards = outer === maxZ ? -1 : 1;
+  const [z0, z1] = [outer + inwards * 0.01, outer + inwards * 0.04].sort((a, b) => a - b);
+  return [
+    span(minX, maxX, UNDER, HEIGHT, minZ, maxZ, YELLOW),
+    span(minX - 0.04, maxX - 0.04, 0, UNDER, minZ + 0.04, maxZ - 0.04, BLUE),
+    span(minX, maxX - 0.02, 0.74, 0.86, minZ + 0.02, maxZ - 0.02, YELLOW),
+    span(face, maxX - 0.02, 0.74, 0.86, z0, z1, YELLOW), // carries it over the main run's end
+  ];
+}
+
+function cabinet(front, frontWing, backWing) {
   const left = front.minX, face = left + SKIN, core = left + CORE;
   const skin = (y0, y1, z0, z1) => span(face, core, y0, y1, z0, z1, BLUE);
   const slotLow = SLOT.y - SLOT.h / 2, slotHigh = SLOT.y + SLOT.h / 2;
   return [
-    // Counter tops, then the long leg's carcass behind the recesses.
+    // Counter top, then the main run's carcass behind the recesses.
     span(front.minX, front.maxX, UNDER, HEIGHT, front.minZ, front.maxZ, YELLOW),
-    span(side.minX, side.maxX, UNDER, HEIGHT, side.minZ, side.maxZ, YELLOW),
     span(core, front.maxX - 0.04, 0, UNDER, front.minZ + 0.02, front.maxZ - 0.02, BLUE),
     span(left + 0.02, face, 0.94, 0.975, front.minZ + 0.02, front.maxZ - 0.02, YELLOW),
-    // Short leg.
-    span(side.minX - 0.04, side.maxX - 0.04, 0, UNDER, side.minZ + 0.04, side.maxZ - 0.04, BLUE),
-    span(side.minX, side.maxX - 0.02, 0.74, 0.86, side.minZ + 0.02, side.maxZ - 0.02, YELLOW),
+    ...wing(frontWing, face, frontWing.maxZ),
+    ...wing(backWing, face, backWing.minZ),
     // Returns end: a fascia with a real opening for the drop box.
     skin(0, slotLow, RETURNS.minZ, RETURNS.maxZ),
     skin(slotHigh, UNDER, RETURNS.minZ, RETURNS.maxZ),
@@ -95,8 +101,8 @@ function rack(left) {
     span(left + x, left + CORE, y - 0.012, y, RACK.minZ, RACK.maxZ, STEEL),
     // Front rail and its uprights.
     span(left + x, left + x + 0.008, y + 0.035, y + 0.043, RACK.minZ, RACK.maxZ, STEEL),
-    ...Array.from({ length: 10 }, (_, i) => {
-      const z = RACK.minZ + i * (RACK.maxZ - RACK.minZ - 0.008) / 9;
+    ...Array.from({ length: 16 }, (_, i) => {
+      const z = RACK.minZ + i * (RACK.maxZ - RACK.minZ - 0.008) / 15;
       return span(left + x, left + x + 0.008, y, y + 0.043, z, z + 0.008, STEEL);
     }),
   ]);
@@ -233,7 +239,7 @@ function stock(left) {
     const gap = (RACK.maxZ - RACK.minZ) / count;
     for (let i = 0; i < count; i += 1) place(i, RACK.minZ + (i + 0.5) * gap);
   };
-  row(13, (i, z) => {
+  row(21, (i, z) => {
     const x = left + 0.125, y = SHELVES[0].y;
     tubs.push({ cell: `popcorn${i % POPCORN_WRAPS}`, x, y: y + 0.095, z, yaw: i * 0.4 });
     for (let k = 0; k < 9; k += 1) {
@@ -243,8 +249,8 @@ function stock(left) {
     }
   });
   const rows = [
-    { tier: 1, count: 20, width: 0.095, heights: [0.17, 0.155, 0.18] },
-    { tier: 2, count: 18, width: 0.11, heights: [0.12, 0.105, 0.135] },
+    { tier: 1, count: 32, width: 0.095, heights: [0.17, 0.155, 0.18] },
+    { tier: 2, count: 29, width: 0.11, heights: [0.12, 0.105, 0.135] },
   ];
   for (const { tier, count, width, heights } of rows) {
     const { y, x } = SHELVES[tier];
@@ -301,30 +307,28 @@ function shapeMesh(geometry, list) {
 
 // Builds the counter and gumball machine on the layout's footprints.
 // Returns the meshes that block picking.
-export function buildCounter({ counter, gumball }) {
-  const [front, side] = counter; // the long leg beside the aisle, and the short return
+export function buildCounter({ counter, stations, gumball }) {
+  const [front, frontWing, backWing] = counter;
   const left = front.minX;
-  const registers = STATIONS.map(({ z, yaw }) => register(left + 0.34, z, yaw));
+  const registers = stations.map(({ x, z, yaw }) => register(x, z, yaw));
+  const wingZ = ({ minZ, maxZ }) => (minZ + maxZ) / 2;
   const signs = [
-    sign('rewind', left + 0.09, 1.76, 0, 0.28, 0.14, 0.05),
-    sign('nextRegister', left + 0.09, 0.72, 0, 0.34, 0.12, 0.12),
-    sign('nextRegister', left + 0.25, 2.72, Math.PI / 2, 0.4, 0.14, 0.16), // faces the doors
+    sign('rewind', left + 0.09, stations[0].z - 0.52, 0, 0.28, 0.14, 0.05),
+    sign('nextRegister', left + 0.09, stations[1].z - 0.52, 0, 0.34, 0.12, 0.12),
+    sign('nextRegister', frontWing.maxX - 0.65, wingZ(frontWing), Math.PI / 2, 0.4, 0.14, 0.16), // faces the doors
   ];
   const machine = gumballMachine(gumball);
   const { cartons, tubs, kernels } = stock(left);
 
   const body = paintedBoxes([
-    ...cabinet(front, side),
+    ...cabinet(front, frontWing, backWing),
     ...rack(left),
     ...registers.flatMap((r) => r.boxes),
-    ...STATIONS.flatMap(({ z }) => scanner(left + 0.42, z - 0.36)),
+    ...stations.flatMap(({ z }) => scanner(left + 0.42, z - 0.36)),
     ...signs.flatMap((s) => s.boxes),
-    ...stack(4.38, -0.2, 5),
-    ...stack(4.16, -0.22, 3),
-    ...stack(3.94, -0.24, 4),
-    ...stack(left + 0.47, 2.62, 4),
-    ...stack(left + 0.47, 1.66, 3),
-    ...stack(left + 0.47, 0.64, 5),
+    // Returned cases waiting on the back wing.
+    ...[5, 3, 4].flatMap((count, i) => stack(backWing.maxX - 0.17 - i * 0.22, wingZ(backWing) - i * 0.02, count)),
+    ...[4, 3, 5].flatMap((count, i) => stack(left + 0.47, stations[i].z + [0.34, 0.42, 0.44][i], count)),
     ...machine.boxes,
   ]);
 
