@@ -65,6 +65,10 @@ def environment(monkeypatch, tmp_path):
     monkeypatch.delenv("PLEX_LIBRARY", raising=False)
     monkeypatch.delenv("MOVIE_LIMIT", raising=False)
     monkeypatch.setattr(main, "_cache", None)
+    for name in ("URL", "API_KEY", "TIME_RANGE"):
+        monkeypatch.delenv(f"TAUTULLI_{name}", raising=False)
+    monkeypatch.delenv("VIP_PARKING_CONFIG", raising=False)
+    monkeypatch.setattr(main, "_vip", {"spots": [], "expires": 0.0})
 
 
 @pytest.fixture

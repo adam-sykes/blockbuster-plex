@@ -1,17 +1,23 @@
 """Blockbuster Plex: a small proxy between the browser and a Plex server.
 
 PLEX_TOKEN is only ever sent from this process to Plex, as a request header.
+TAUTULLI_API_KEY only goes to Tautulli: as a header, or for versions too old to
+read it, in the query string.
 Endpoints are plain `def` because plexapi and requests block; FastAPI runs them
 in a thread pool.
 """
 
+import hashlib
 import io
+import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import textwrap
 import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -48,13 +54,31 @@ GENRE_PRIORITY = [
     ("Drama", {"drama"}),
 ]
 
+VIP_SPOTS = 6
+VIP_CACHE_SECONDS, VIP_RETRY_SECONDS = 30 * 60, 60
+TAUTULLI_TIMEOUT = 5
+VEHICLES = ("sedan", "hatchback", "pickup", "suv", "sports_car", "van", "delorean")
+CAR_COLORS = ("#b22222", "#1f4fa8", "#2e7d4f", "#d9a520", "#e8e6df", "#6a3d9a", "#d2691e", "#1f8a8a")
+
 log = logging.getLogger("uvicorn.error")
+
+
+def _hide_api_key(record):
+    """urllib3 puts whole URLs in some messages; drop any that carry the key."""
+    return "apikey=" not in record.getMessage()
+
+
+for _name in ("urllib3.connection", "urllib3.connectionpool"):
+    logging.getLogger(_name).addFilter(_hide_api_key)
+
 app = FastAPI(title="blockbuster-plex")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 _lock = threading.Lock()
 _cache = None  # see _fetch_library()
 _downloads = ThreadPoolExecutor(max_workers=8)  # shared, so the bound holds across pages
+_vip_lock = threading.Lock()
+_vip = {"spots": [], "expires": 0.0}  # the last good list, and when to ask again
 
 
 def _config():
@@ -257,6 +281,99 @@ def _sheet(library, page):
             except OSError as exc:
                 log.warning("Could not cache atlas sheet: %s", type(exc).__name__)
         return data, failed
+
+
+def _vip_overrides():
+    """VIP_PARKING_CONFIG (inline JSON, or a file) as {lowercased username: settings}."""
+    source = os.getenv("VIP_PARKING_CONFIG", "").strip()
+    if not source:
+        return {}
+    try:
+        text = source if source.startswith("{") else Path(source).read_text(encoding="utf-8")
+        return {name.casefold(): entry for name, entry in json.loads(text).items()
+                if isinstance(entry, dict)}
+    except (OSError, ValueError, AttributeError) as exc:
+        log.warning("Ignoring VIP_PARKING_CONFIG: %s", type(exc).__name__)
+        return {}
+
+
+def _display_name(*candidates):
+    """The first usable name: printable, without any email domain, and short."""
+    for candidate in candidates:
+        if isinstance(candidate, str):
+            name = "".join(c for c in candidate.split("@")[0] if c.isprintable())
+            name = " ".join(name.split())[:24].strip()
+            if name:
+                return name
+    return "Member"
+
+
+def _vip_spot(rank, row, overrides):
+    username = str(row.get("user") or row.get("friendly_name") or "")
+    custom = overrides.get(username.casefold(), {})
+    digest = hashlib.sha256(username.casefold().encode()).digest()
+    vehicle, color = custom.get("vehicle"), custom.get("color")
+    if vehicle not in VEHICLES:
+        vehicle = VEHICLES[digest[0] % len(VEHICLES)]
+    if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        color = CAR_COLORS[digest[1] % len(CAR_COLORS)]
+    return {
+        "rank": rank,
+        "display_name": _display_name(custom.get("name"), row.get("friendly_name"), username),
+        "hours": max(1, round(row["total_duration"] / 3600)),
+        "vehicle": vehicle,
+        "color": color,
+    }
+
+
+def _rejected_key(response):
+    if response.status_code in (401, 403):
+        return True
+    try:
+        result = response.json()["response"]
+        return result["result"] == "error" and "apikey" in result["message"].lower()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def _top_users(url, key):
+    """Raw top_users rows from Tautulli, most watch time first."""
+    try:
+        days = max(1, int(os.getenv("TAUTULLI_TIME_RANGE", "").strip() or 30))
+    except ValueError:
+        days = 30
+    # stats_type: without it Tautulli ranks, and cuts off, by number of plays.
+    params = {"cmd": "get_home_stats", "stat_id": "top_users", "stats_type": "duration",
+              "time_range": days, "stats_count": VIP_SPOTS}
+    options = {"timeout": TAUTULLI_TIMEOUT, "allow_redirects": False}
+    response = requests.get(f"{url}/api/v2", params=params, headers={"X-Api-Key": key}, **options)
+    if _rejected_key(response):  # before 2.18.0 only the query parameter is read
+        response = requests.get(f"{url}/api/v2", params={**params, "apikey": key}, **options)
+    if response.status_code != 200 or response.json()["response"]["result"] != "success":
+        raise ValueError("Tautulli refused the request")
+    rows = response.json()["response"]["data"]["rows"]
+    watched = [row for row in rows if (row.get("total_duration") or 0) > 0]
+    return sorted(watched, key=lambda row: row["total_duration"], reverse=True)[:VIP_SPOTS]
+
+
+@app.get("/api/vip-parking")
+def vip_parking():
+    url = os.getenv("TAUTULLI_URL", "").strip().rstrip("/")
+    key = os.getenv("TAUTULLI_API_KEY", "").strip()
+    if not url or not key:
+        return {"enabled": False, "spots": []}
+    with _vip_lock:
+        if time.monotonic() >= _vip["expires"]:
+            try:
+                overrides = _vip_overrides()
+                _vip["spots"] = [_vip_spot(rank, row, overrides)
+                                 for rank, row in enumerate(_top_users(url, key), 1)]
+                _vip["expires"] = time.monotonic() + VIP_CACHE_SECONDS
+            except Exception as exc:
+                # The type only: the message can hold a URL with the key in it.
+                log.warning("Tautulli request failed: %s", type(exc).__name__)
+                _vip["expires"] = time.monotonic() + VIP_RETRY_SECONDS
+        return {"enabled": True, "spots": _vip["spots"]}
 
 
 @app.get("/")

@@ -34,6 +34,39 @@ docker run --rm -p 8000:8000 --env-file .env blockbuster-plex
 
 `PLEX_URL` must be reachable from inside the container. `http://plex:32400` only works if the container shares a Docker network with a container named `plex` (add `--network <name>`); otherwise use the server's LAN address.
 
+### VIP parking (optional)
+
+With [Tautulli](https://tautulli.com) configured, the top watchers get reserved stalls in the lot: a sign with their rank, name and hours, and a car. Up to 6 are shown (4 in a small store).
+
+| Variable | Meaning |
+| --- | --- |
+| `TAUTULLI_URL` | For example `http://tautulli:8181`, including any URL base. Reachable from the container. |
+| `TAUTULLI_API_KEY` | From Tautulli's Settings, Web Interface. Stays on the server. |
+| `TAUTULLI_TIME_RANGE` | Days of history to rank by. Default `30`. |
+| `VIP_PARKING_CONFIG` | Optional: a JSON file path, or the JSON itself. |
+
+The config maps Plex usernames (any case) to a name, vehicle and color. Every field is optional.
+
+```json
+{"steve": {"name": "Big Steve", "vehicle": "pickup", "color": "#b22222"}}
+```
+
+Vehicles: `sedan`, `hatchback`, `pickup`, `suv`, `sports_car`, `van`, `delorean`. Colors are `#rrggbb`. Anyone not listed gets a vehicle and color picked from their username.
+
+To use a file, mount it and point to it; it must be readable by the container's `nobody` user:
+
+```sh
+docker run --rm -p 8000:8000 --env-file .env \
+  -v "$PWD/vip_parking.json:/app/vip_parking.json:ro" \
+  -e VIP_PARKING_CONFIG=/app/vip_parking.json blockbuster-plex
+```
+
+Inline JSON in `.env` works with `docker run --env-file`, unquoted on one line. To source `.env` in a shell instead (below), wrap the JSON in single quotes or use a file.
+
+**Privacy:** the app has no login, so anyone who can reach it sees these users' names and watch hours, from the signs or `/api/vip-parking`. A sign shows the config `name`, else the Tautulli friendly name (often a real name), else the username. Leave the Tautulli variables unset if that is not acceptable.
+
+The key is sent in the `X-Api-Key` header. If Tautulli rejects that, as versions before 2.18.0 do, it is retried as an `apikey` query parameter, which Tautulli or a proxy in front of it may record in access logs.
+
 ### Run without Docker
 
 ```sh
@@ -60,6 +93,7 @@ Plex is mocked, so no server is needed.
   - `atlas` holds `cols`, `rows`, `pages`, `sheet_size`, `tile_width`, `tile_height` and `version`.
 - `GET /api/atlas/{page}?v={version}` returns a 2048x2048 JPEG sheet of up to 96 posters, built on first request and cached in the system temp directory. An unknown page or stale version is a 404.
 - `GET /api/poster/{rating_key}` returns a downscaled poster for a movie in that list.
+- `GET /api/vip-parking` returns `{"enabled": bool, "spots": [{"rank", "display_name", "hours", "vehicle", "color"}]}`, cached for 30 minutes. If Tautulli fails, the last good list is kept (empty if there is none) and it is asked again after a minute.
 
 ## Notes
 

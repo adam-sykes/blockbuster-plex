@@ -28,8 +28,11 @@ const ENTRY = 1.5; // side wall shelving stops this far from the entrance wall
 const MIN_HALF_X = 7; // leaves room to walk round the checkout counter
 const DOOR = { halfWidth: 1.2, height: 2.5 };
 export const APRON = 8; // sidewalk depth outside the storefront
-export const LOT = 12; // how far outside the storefront a walker can get
-const SPAWN_OUT = 7;
+export const LOT = 16; // how far outside the storefront a walker can get
+const SPAWN_OUT = 14; // behind the VIP stalls, looking between them at the doors
+// Reserved stalls along the front kerb, either side of a clear lane to the doors.
+// Distances outwards are from the kerb.
+export const VIP = { lane: 1.5, pitch: 2.4, perSide: 3, sign: 0.2, nose: 0.6 };
 // The L-shaped checkout counter, front right: a long leg with three stations facing
 // -x, and a short return at its far end. It stays 2 m from the doorway, the right
 // wall shelving (in the narrowest store) and the first row of gondolas.
@@ -105,6 +108,17 @@ function wallRuns({ halfX, minZ, maxZ }) {
 // How many titles the walls hold with every title `copies` cases wide.
 const wallCapacity = (runs, copies) =>
   runs.reduce((sum, run) => sum + Math.floor(run.columns / copies) * TIERS, 0);
+
+// Stall centres in rank order: nearest the lane first, alternating left and right.
+// A narrow store has room for fewer.
+export function vipStalls({ halfX, maxZ }) {
+  const perSide = Math.min(VIP.perSide, Math.floor((halfX - VIP.lane) / VIP.pitch));
+  return Array.from({ length: perSide * 2 }, (_, i) => ({
+    x: (i % 2 ? 1 : -1) * (VIP.lane + (Math.floor(i / 2) + 0.5) * VIP.pitch),
+    signZ: maxZ + APRON + VIP.sign,
+    noseZ: maxZ + APRON + VIP.nose, // cars park nose to the kerb
+  }));
+}
 
 export function computeLayout(movies) {
   const index = new Map(movies.map((movie, i) => [movie, i]));

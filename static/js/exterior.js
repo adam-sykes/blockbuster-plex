@@ -1,7 +1,7 @@
 // The strip-mall frontage: glass storefront, fascia, marquee, sidewalk and parking lot.
 // Outdoor materials are unlit, so the store's lights do not turn the night into day.
 import * as THREE from 'three';
-import { APRON, LOT } from './layout.js';
+import { APRON, LOT, VIP } from './layout.js';
 import { anisotropy, BLUE, paintedBoxes, scene, YELLOW } from './scene.js';
 import { asphaltTexture, glowTexture, marqueeTexture, sidewalkTexture, videoDropTexture } from './textures.js';
 
@@ -129,9 +129,9 @@ export function buildExterior({ halfX, maxZ, door, dropBox, lamps }) {
   for (let i = 1; i < bays; i += 1) {
     for (const s of [-1, 1]) list.push(frame(0.06, 3.6, s * (door.halfWidth + i * sideWidth / bays), 1.8));
   }
-  // Parking bays.
-  for (let x = -halfX + 1.5; x < halfX; x += 2.8) {
-    list.push([0.1, 0.004, 3.4, x, 0.002, maxZ + APRON + 2.2, PAINT]);
+  // Parking bays, lined up with the VIP stalls either side of the lane.
+  for (let x = VIP.lane; x < halfX; x += VIP.pitch) {
+    for (const s of [-1, 1]) list.push([0.1, 0.004, 3.4, s * x, 0.002, maxZ + APRON + 2.2, PAINT]);
   }
   // Dark neighbouring shop fronts, a few windows still lit.
   for (const s of [-1, 1]) {
