@@ -227,9 +227,23 @@ def test_no_limit(client, plex, monkeypatch, value):
     assert [s[2] for s in plex.searches] == [None, None]
 
 
-def test_listed_genres_are_not_reloaded(client, plex):
+@pytest.mark.parametrize("genres", [["Drama"], ["Drama", "Comedy", "Action"]])
+def test_complete_genres_are_not_reloaded(client, plex, genres):
+    plex.libraries["Films"] = [movie(1, genres=tags(*genres))]
     client.get("/api/movies")
     assert plex.fetches == []
+
+
+def test_two_genre_movies_are_reloaded_in_batches(client, plex):
+    listed = tags("Drama", "Comedy")  # Plex cuts section listings off at two
+    plex.libraries["Films"] = [movie(k, genres=listed) for k in range(1, 206)] + [movie(500)]
+    plex.full_metadata = {k: movie(k, genres=tags("Drama", "Comedy", "Horror"))
+                          for k in range(1, 206)}
+    movies = client.get("/api/movies").json()["movies"]
+    assert [len(batch) for batch in plex.fetches] == [100, 100, 5]
+    assert all(m["genres"] == ["Drama", "Comedy", "Horror"] for m in movies[:205])
+    assert {m["primary_genre"] for m in movies[:205]} == {"Horror"}
+    assert movies[-1]["genres"] == ["Drama"]
 
 
 def test_missing_genres_are_reloaded_in_batches(client, plex):

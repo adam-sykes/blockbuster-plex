@@ -79,11 +79,15 @@ def _primary_genre(genres):
 
 
 def _genres(plex, items):
-    """Return {rating_key: [genre, ...]}, reloading only movies listed without any."""
+    """Return {rating_key: [genre, ...]}.
+
+    Plex section listings stop at two genres, so movies listed with two may have
+    more; those, and movies listed with none, are reloaded in batches.
+    """
     genres = {int(item.ratingKey): [g.tag for g in item.genres or []] for item in items}
-    missing = [key for key, tags in genres.items() if not tags]
-    for start in range(0, len(missing), METADATA_BATCH):
-        for item in plex.fetchItems(missing[start:start + METADATA_BATCH]):
+    incomplete = [key for key, tags in genres.items() if len(tags) in (0, 2)]
+    for start in range(0, len(incomplete), METADATA_BATCH):
+        for item in plex.fetchItems(incomplete[start:start + METADATA_BATCH]):
             item._autoReload = False
             genres[int(item.ratingKey)] = [g.tag for g in item.genres or []]
     return genres
