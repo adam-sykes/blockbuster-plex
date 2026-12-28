@@ -35,6 +35,7 @@ from plexapi.server import PlexServer
 from starlette.concurrency import run_in_threadpool
 
 import auth
+import presence
 
 STATIC_DIR = Path(__file__).parent / "static"
 TIMEOUT = 15  # seconds, for every call to Plex
@@ -91,6 +92,7 @@ async def _lifespan(app):
 _docs = {} if not auth.auth_required() else {"docs_url": None, "redoc_url": None, "openapi_url": None}
 app = FastAPI(title="blockbuster-plex", lifespan=_lifespan, **_docs)
 app.include_router(auth.router)
+app.include_router(presence.router)  # /ws/store checks the session itself
 MEMBERS_ONLY = [Depends(auth.require_member)]  # every data route needs this
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -341,6 +343,9 @@ def _display_name(*candidates):
             if name:
                 return name
     return "Member"
+
+
+presence.display_name = _display_name
 
 
 def _vip_spot(rank, row, overrides):

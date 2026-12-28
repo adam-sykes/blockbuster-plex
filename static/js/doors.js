@@ -58,9 +58,11 @@ export function buildDoors(layout) {
   return [glass, frames];
 }
 
-export function updateDoors(delta, position) {
+// `position` is the visitor; `others` are the remote shoppers, who open the doors too.
+export function updateDoors(delta, position, others = []) {
   if (!door) return;
-  const near = Math.abs(position.z - door.z) < REACH && Math.abs(position.x) < door.halfWidth + 1;
+  const close = (p) => Math.abs(p.z - door.z) < REACH && Math.abs(p.x) < door.halfWidth + 1;
+  const near = close(position) || others.some(close);
   if (near && !wasNear && performance.now() - chimedAt > CHIME_GAP) {
     chimedAt = performance.now();
     playChime();
