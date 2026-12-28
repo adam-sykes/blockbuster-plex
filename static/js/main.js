@@ -1,8 +1,9 @@
 // Entry point: wires the modules together and runs the render loop.
 import * as THREE from 'three';
-import { updateControls } from './controls.js';
-import { camera, renderer, scene } from './scene.js';
-import { stock } from './shelf.js';
+import { setRoom, updateControls } from './controls.js';
+import { computeLayout } from './layout.js';
+import { buildRoom, camera, renderer, scene } from './scene.js';
+import { loadLibrary, stockShelves } from './shelf.js';
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -17,4 +18,8 @@ renderer.setAnimationLoop((time) => {
   renderer.render(scene, camera);
 });
 
-stock();
+const library = await loadLibrary();
+const layout = computeLayout(library.movies.length);
+const shelfBacks = buildRoom(layout);
+stockShelves(library, layout);
+setRoom(layout, shelfBacks);

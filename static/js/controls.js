@@ -1,8 +1,9 @@
 // Pointer lock, WASD walking with bounds, hover highlight and click-to-inspect.
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-import { SHELF_Z, camera } from './scene.js';
-import { cases } from './shelf.js';
+import { blocked, computeLayout } from './layout.js';
+import { camera } from './scene.js';
+import { movieAt, setCaseScale, targets } from './shelf.js';
 import { $, hideScreens, isModalOpen, showHoverTitle, showModal, showStart } from './ui.js';
 
 const controls = new PointerLockControls(camera, document.body);
@@ -10,19 +11,34 @@ const keys = new Set();
 const raycaster = new THREE.Raycaster();
 raycaster.far = 4;
 const centre = new THREE.Vector2(0, 0);
-let hovered = null;
+let hovered = null; // movie index
+let layout = computeLayout(0);
+let occluder = null;
+
+export function setRoom(roomLayout, shelfBacks) {
+  layout = roomLayout;
+  occluder = shelfBacks;
+}
 
 function lock() {
   // Browsers can refuse a re-lock right after Esc; the start screen stays up for another click.
   document.body.requestPointerLock()?.catch?.(() => {});
 }
 
-function setHover(mesh) {
-  if (mesh === hovered) return;
-  if (hovered) hovered.scale.setScalar(1);
-  hovered = mesh;
-  if (hovered) hovered.scale.setScalar(1.12);
-  showHoverTitle(hovered ? hovered.userData.movie.title : null);
+function setHover(index) {
+  if (index === hovered) return;
+  if (hovered !== null) setCaseScale(hovered, 1);
+  hovered = index;
+  if (hovered !== null) setCaseScale(hovered, 1.12);
+  showHoverTitle(hovered === null ? null : movieAt(hovered).title);
+}
+
+// Index of the movie under the crosshair, or null. Shelf backs hide what is behind them.
+function pick() {
+  if (!occluder) return null;
+  raycaster.setFromCamera(centre, camera);
+  const hit = raycaster.intersectObjects([occluder, ...targets], false)[0];
+  return hit?.object.userData.indices?.[hit.instanceId] ?? null;
 }
 
 function openModal(movie) {
@@ -43,7 +59,7 @@ controls.addEventListener('unlock', () => {
 });
 
 document.addEventListener('mousedown', (event) => {
-  if (event.button === 0 && controls.isLocked && hovered) openModal(hovered.userData.movie);
+  if (event.button === 0 && controls.isLocked && hovered !== null) openModal(movieAt(hovered));
 });
 document.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && isModalOpen()) {
@@ -60,15 +76,17 @@ export function updateControls(delta) {
   const forward = keys.has('KeyW') - keys.has('KeyS');
   const right = keys.has('KeyD') - keys.has('KeyA');
   const length = Math.hypot(forward, right) || 1;
+  const p = camera.position;
+  const { x: oldX, z: oldZ } = p;
   controls.moveForward(forward / length * step);
   controls.moveRight(right / length * step);
-  // Stay inside the walls and in front of the shelf.
-  const p = camera.position;
-  p.x = THREE.MathUtils.clamp(p.x, -5.6, 5.6);
-  p.z = THREE.MathUtils.clamp(p.z, -5.6, 5.6);
-  if (Math.abs(p.x) < 3.7 && p.z < SHELF_Z + 0.7 && p.z > SHELF_Z - 0.6) {
-    p.z = p.z > SHELF_Z ? SHELF_Z + 0.7 : SHELF_Z - 0.6;
+  // Stay inside the walls, and slide along shelves instead of passing through them.
+  p.x = THREE.MathUtils.clamp(p.x, -layout.halfX + 0.4, layout.halfX - 0.4);
+  p.z = THREE.MathUtils.clamp(p.z, layout.minZ + 0.4, layout.maxZ - 0.4);
+  if (blocked(layout, p.x, p.z)) {
+    if (!blocked(layout, p.x, oldZ)) p.z = oldZ;
+    else if (!blocked(layout, oldX, p.z)) p.x = oldX;
+    else p.set(oldX, p.y, oldZ);
   }
-  raycaster.setFromCamera(centre, camera);
-  setHover(raycaster.intersectObjects(cases, false)[0]?.object ?? null);
+  setHover(pick());
 }

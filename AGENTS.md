@@ -4,7 +4,7 @@ Low-poly, first-person Three.js browser app for browsing a Plex movie library li
 
 ## Architecture & Conventions
 - **Backend (`main.py`):** FastAPI + `python-plexapi`. Keep blocking Plex/HTTP routes as regular `def` (not `async def`). Always send `X-Plex-Token` as a request header, sanitize all error responses/logs so the token can never leak, and restrict `/api/poster/{rating_key}` to cached keys only.
-- **Config:** Read `PLEX_URL`, `PLEX_TOKEN`, `PLEX_LIBRARY` (default `Films`), and `MOVIE_LIMIT` (default `30`) from environment variables.
+- **Config:** Read `PLEX_URL`, `PLEX_TOKEN`, `PLEX_LIBRARY` (default `Films`), and `MOVIE_LIMIT` (default `0`, meaning no limit) from environment variables.
 - **Frontend (`static/`):** Plain HTML/CSS + Three.js via CDN ES module importmap (no Node build step unless explicitly requested). Keep JS split into small, focused ES modules rather than one monolithic file.
 - **Container:** `Dockerfile` uses `python:3.12-slim`, runs as a non-root user, and listens on port `8000`.
 - **Testing:** Keep mocked backend tests in `tests/` (never require a live Plex server) and run `pytest` after backend changes.
