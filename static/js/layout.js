@@ -1,5 +1,5 @@
 // The store floor plan: where every case, fixture, sign and collision box goes.
-// Pure math (y = 0 is the floor, the entrance wall is at +z, the store runs towards -z).
+// Pure math (y = 0 is the floor, the storefront is at +z, the store runs towards -z).
 
 export const CASE_SCALE = 0.75;
 export const SLOT_WIDTH = 0.36;
@@ -22,10 +22,19 @@ const CASE_FROM_CENTRE = GONDOLA.core / 2 + 0.16; // gondola centre line to side
 const CASE_LIFT = 0.25; // shelf surface to centre of a leaning, scaled case
 const FIRST_ROW_Z = -1.2; // front face of the first row of endcaps
 const MAX_Z = 3.5;
-const SPAWN_Z = 1.5;
 const MAX_COPIES = 4;
 const CORNER = 0.6; // wall shelf space lost at each corner
 const ENTRY = 1.5; // side wall shelving stops this far from the entrance wall
+const MIN_HALF_X = 7; // leaves room to walk round the checkout counter
+const DOOR = { halfWidth: 1.2, height: 2.5 };
+export const APRON = 8; // sidewalk depth outside the storefront
+export const LOT = 12; // how far outside the storefront a walker can get
+const SPAWN_OUT = 7;
+// The L-shaped checkout counter, front right: a leg facing the doors, one facing the store.
+const COUNTER = [
+  { minX: 3.2, maxX: 3.8, minZ: 1, maxZ: 2.8 },
+  { minX: 3.8, maxX: 4.55, minZ: 1, maxZ: 1.6 },
+];
 
 const newest = (a, b) => (b.added_at ?? 0) - (a.added_at ?? 0);
 const byTitle = (a, b) => String(a.title_sort).localeCompare(String(b.title_sort));
@@ -100,7 +109,7 @@ export function computeLayout(movies) {
   const gridDepth = plans.length ? rows * pitchZ - AISLE : 0;
 
   const room = {
-    halfX: Math.max(5, gridWidth / 2 + AISLE + WALL_SHELF_DEPTH),
+    halfX: Math.max(MIN_HALF_X, gridWidth / 2 + AISLE + WALL_SHELF_DEPTH),
     minZ: Math.min(-6, FIRST_ROW_Z - gridDepth - AISLE - WALL_SHELF_DEPTH),
     maxZ: MAX_Z,
   };
@@ -195,12 +204,22 @@ export function computeLayout(movies) {
   const { halfX, minZ, maxZ } = room;
   const sideShelfEnd = maxZ - ENTRY;
   const aabb = (minX, maxX, z0, z1) => ({ minX, maxX, minZ: z0, maxZ: z1 });
+  const front = maxZ + 0.1; // outer face of the storefront
+  const lotZ = maxZ + LOT;
+  // `open` is kept up to date by doors.js; the doorway is solid until it is true.
+  const door = { ...DOOR, z: maxZ, open: false, collider: aabb(-DOOR.halfWidth, DOOR.halfWidth, maxZ, front) };
   const colliders = [
-    // Walls.
-    aabb(-halfX - 1, -halfX, minZ - 1, maxZ + 1),
-    aabb(halfX, halfX + 1, minZ - 1, maxZ + 1),
+    // Walls, and the storefront either side of the doorway.
+    aabb(-halfX - 1, -halfX, minZ - 1, front),
+    aabb(halfX, halfX + 1, minZ - 1, front),
     aabb(-halfX, halfX, minZ - 1, minZ),
-    aabb(-halfX, halfX, maxZ, maxZ + 1),
+    aabb(-halfX, -DOOR.halfWidth, maxZ, front),
+    aabb(DOOR.halfWidth, halfX, maxZ, front),
+    // Edges of the sidewalk and parking lot.
+    aabb(-halfX - 1, -halfX, front, lotZ + 1),
+    aabb(halfX, halfX + 1, front, lotZ + 1),
+    aabb(-halfX, halfX, lotZ, lotZ + 1),
+    ...COUNTER,
     // Wall shelving.
     aabb(-halfX, -halfX + WALL_SHELF_DEPTH, minZ, sideShelfEnd),
     aabb(halfX - WALL_SHELF_DEPTH, halfX, minZ, sideShelfEnd),
@@ -210,13 +229,14 @@ export function computeLayout(movies) {
       g.backZ - GONDOLA.end, g.frontZ + ENDCAP_DEPTH)),
   ];
 
-  // Start in front of an aisle, not an endcap.
-  const spawn = { x: plans.length && cols % 2 ? pitchX / 2 : 0, z: SPAWN_Z };
-  return { ...room, spawn, placements, gondolas, signs, colliders, sideShelfEnd };
+  // Start on the sidewalk, facing the doors.
+  const spawn = { x: 0, z: maxZ + SPAWN_OUT };
+  return { ...room, spawn, placements, gondolas, signs, colliders, sideShelfEnd, door, counter: COUNTER };
 }
 
 // True if a walker of the given radius at (x, z) would overlap a wall or fixture.
 export function blocked(layout, x, z, radius = 0.25) {
-  return layout.colliders.some((box) => x > box.minX - radius && x < box.maxX + radius
-    && z > box.minZ - radius && z < box.maxZ + radius);
+  const hits = (box) => x > box.minX - radius && x < box.maxX + radius
+    && z > box.minZ - radius && z < box.maxZ + radius;
+  return layout.colliders.some(hits) || (!layout.door.open && hits(layout.door.collider));
 }

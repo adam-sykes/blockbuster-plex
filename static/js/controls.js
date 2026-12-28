@@ -19,6 +19,7 @@ export function setRoom(roomLayout, solidMeshes) {
   layout = roomLayout;
   occluders = solidMeshes;
   camera.position.set(layout.spawn.x, camera.position.y, layout.spawn.z);
+  camera.rotation.set(0, 0, 0); // facing the storefront
 }
 
 function lock() {
