@@ -344,7 +344,6 @@ export const marqueeTexture = () => canvasTexture(1024, 256, (ctx) => {
   ctx.fillText('P L E X   V I D E O', 505, 200, 800);
 });
 
-<<<<<<< HEAD
 // Faces, uniform details, the bee cage's wire and a "Z" for the three cashiers, all in
 // one texture. Everything but the features is clear. `cells` as in counterAtlas().
 export function npcAtlas() {
@@ -502,7 +501,6 @@ export function npcAtlas() {
   texture.anisotropy = 8;
   return { texture, cells };
 }
-=======
 // Every reserved-parking sign, one above the next, in a single texture.
 export const parkingSignsTexture = (spots) => canvasTexture(512, spots.length * 256, (ctx) => {
   ctx.textAlign = 'center';
@@ -524,4 +522,3 @@ export const parkingSignsTexture = (spots) => canvasTexture(512, spots.length * 
     line(`${hours} HRS`, top + 210, 48, '#ffcc00');
   });
 });
->>>>>>> main
