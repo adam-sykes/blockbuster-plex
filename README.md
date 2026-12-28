@@ -17,3 +17,38 @@ PLEX_URL=http://plex:32400
 PLEX_TOKEN=your_plex_token_here
 PLEX_LIBRARY=Movies
 MOVIE_LIMIT=30
+```
+
+   Do not quote the values: `docker run --env-file` would keep the quotes.
+
+2. Build and run:
+
+```sh
+docker build -t blockbuster-plex .
+docker run --rm -p 8000:8000 --env-file .env blockbuster-plex
+```
+
+3. Open http://localhost:8000.
+
+`PLEX_URL` must be reachable from inside the container. `http://plex:32400` only works if the container shares a Docker network with a container named `plex` (add `--network <name>`); otherwise use the server's LAN address.
+
+### Run without Docker
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+set -a; . ./.env; set +a
+uvicorn main:app --port 8000
+```
+
+## API
+
+- `GET /api/movies` returns up to `MOVIE_LIMIT` movies. The list is cached in memory; add `?refresh=true` to reload it.
+- `GET /api/poster/{rating_key}` returns a downscaled poster for a movie in that list.
+
+## Notes
+
+- The app has no login. Anyone who can reach port 8000 can see the movie list, so do not expose it to the internet as is.
+- The browser loads Three.js from the jsDelivr CDN, so it needs internet access.
+- The shelf shows at most 30 movies, even if `MOVIE_LIMIT` is higher.
