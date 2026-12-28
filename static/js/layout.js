@@ -1,39 +1,222 @@
-// Where the shelves go and how big the room must be, for any number of movies.
-export const ROWS = [2.05, 1.3, 0.55]; // board heights, top row first
-export const SLOT_WIDTH = 0.63;
-const FIRST_SHELF_Z = -3;
-const AISLE = 2.4; // distance between shelf rows
+// The store floor plan: where every case, fixture, sign and collision box goes.
+// Pure math (y = 0 is the floor, the entrance wall is at +z, the store runs towards -z).
 
-export function computeLayout(count) {
-  // Widen the shelves as the library grows so the room stays roughly square.
-  const columns = Math.min(60, Math.max(10, Math.ceil(Math.sqrt(1.27 * count))));
-  const perShelf = columns * ROWS.length;
-  const shelves = Math.max(1, Math.ceil(count / perShelf));
-  const shelfZ = Array.from({ length: shelves }, (_, i) => FIRST_SHELF_Z - i * AISLE);
-  const width = columns * SLOT_WIDTH + 0.3;
-  return {
-    columns,
-    perShelf,
-    shelfZ,
-    width,
-    halfX: Math.max(6, width / 2 + 2.4),
-    minZ: Math.min(-6, shelfZ[shelves - 1] - 3),
-    maxZ: 6,
-  };
+export const CASE_SCALE = 0.75;
+export const SLOT_WIDTH = 0.36;
+export const TILT = (10 * Math.PI) / 180; // cases lean back
+export const GONDOLA_TIERS = [1.22, 0.7, 0.18]; // shelf surface heights, top first
+export const WALL_TIERS = [1.64, 1.07, 0.5];
+export const GONDOLA = { depth: 1, height: 1.75, core: 0.4, end: 0.06, ledge: 0.18 };
+export const WALL_SHELF_DEPTH = 0.45;
+export const AISLE = 2.4;
+
+const TIERS = 3;
+const MAX_COLUMNS = 12; // slot columns along one side of a gondola
+const MIN_COLUMNS = 3;
+const SIDE_MARGIN = 0.08;
+const MAX_LENGTH = MAX_COLUMNS * SLOT_WIDTH + 2 * SIDE_MARGIN;
+const ENDCAP_COLUMNS = 2;
+const ENDCAP_SLOT = 0.42;
+const ENDCAP_DEPTH = GONDOLA.end + GONDOLA.ledge;
+const CASE_FROM_CENTRE = GONDOLA.core / 2 + 0.16; // gondola centre line to side case
+const CASE_LIFT = 0.25; // shelf surface to centre of a leaning, scaled case
+const FIRST_ROW_Z = -1.2; // front face of the first row of endcaps
+const MAX_Z = 3.5;
+const SPAWN_Z = 1.5;
+const MAX_COPIES = 4;
+const CORNER = 0.6; // wall shelf space lost at each corner
+const ENTRY = 1.5; // side wall shelving stops this far from the entrance wall
+
+const newest = (a, b) => (b.added_at ?? 0) - (a.added_at ?? 0);
+const byTitle = (a, b) => String(a.title_sort).localeCompare(String(b.title_sort));
+const featured = (a, b) => Number(b.is_4k) - Number(a.is_4k)
+  || (b.rating ?? -1) - (a.rating ?? -1)
+  || (b.year ?? 0) - (a.year ?? 0)
+  || newest(a, b);
+
+const genreOf = (movie) => movie.primary_genre || 'Other';
+
+// Aisle movies by genre: genres alphabetical with "Other" last, titles A-Z.
+function genreGroups(movies) {
+  const groups = new Map();
+  for (const movie of movies.filter((m) => !m.is_new_release)) {
+    const genre = genreOf(movie);
+    if (!groups.has(genre)) groups.set(genre, []);
+    groups.get(genre).push(movie);
+  }
+  const last = (genre) => Number(genre === 'Other');
+  return [...groups]
+    .sort(([a], [b]) => last(a) - last(b) || a.localeCompare(b))
+    .map(([genre, list]) => [genre, list.sort(byTitle)]);
 }
 
-export function casePosition(layout, index) {
-  const slot = index % layout.perShelf;
-  const column = slot % layout.columns;
-  return {
-    x: (column - (layout.columns - 1) / 2) * SLOT_WIDTH,
-    y: ROWS[Math.floor(slot / layout.columns)] + 0.36,
-    z: layout.shelfZ[Math.floor(index / layout.perShelf)] + 0.05,
-  };
+// Split each genre evenly over as few gondolas as hold it, and each gondola's
+// titles over its two sides, so none is left nearly bare.
+function planGondolas(movies) {
+  const capacity = MAX_COLUMNS * TIERS * 2;
+  return genreGroups(movies).flatMap(([genre, list]) => {
+    const each = Math.ceil(list.length / Math.ceil(list.length / capacity));
+    const plans = [];
+    for (let start = 0; start < list.length; start += each) {
+      const titles = list.slice(start, start + each);
+      const firstSide = Math.ceil(titles.length / 2 / TIERS) * TIERS;
+      const columns = Math.max(MIN_COLUMNS, firstSide / TIERS);
+      plans.push({ genre, titles, columns, firstSide });
+    }
+    return plans;
+  });
 }
 
-// True if a walker at (x, z) would be inside a shelf.
-export function blocked(layout, x, z) {
-  return Math.abs(x) < layout.width / 2 + 0.4
-    && layout.shelfZ.some((shelf) => z < shelf + 0.7 && z > shelf - 0.6);
+const wallColumns = (length) => Math.max(0, Math.floor(length / SLOT_WIDTH + 1e-6));
+
+// The left, back and right walls, each read left to right by someone facing it.
+// `at(s)` is the point s metres along the run, on the shelf centre line.
+function wallRuns({ halfX, minZ, maxZ }) {
+  const sideColumns = wallColumns(maxZ - ENTRY - (minZ + CORNER));
+  const backColumns = wallColumns(2 * (halfX - CORNER));
+  const face = WALL_SHELF_DEPTH / 2;
+  return [
+    { columns: sideColumns, yaw: Math.PI / 2, at: (s) => [-halfX + face, maxZ - ENTRY - s] },
+    { columns: backColumns, yaw: 0, at: (s) => [-halfX + CORNER + s, minZ + face] },
+    { columns: sideColumns, yaw: -Math.PI / 2, at: (s) => [halfX - face, minZ + CORNER + s] },
+  ];
+}
+
+// How many titles the walls hold with every title `copies` cases wide.
+const wallCapacity = (runs, copies) =>
+  runs.reduce((sum, run) => sum + Math.floor(run.columns / copies) * TIERS, 0);
+
+export function computeLayout(movies) {
+  const index = new Map(movies.map((movie, i) => [movie, i]));
+  const plans = planGondolas(movies);
+  const releases = movies.filter((m) => m.is_new_release).sort(newest);
+
+  // A grid of gondolas, roughly square on the floor.
+  const pitchX = GONDOLA.depth + AISLE;
+  const pitchZ = MAX_LENGTH + ENDCAP_DEPTH + AISLE;
+  const cols = Math.max(1, Math.min(plans.length, Math.ceil(Math.sqrt(plans.length * pitchZ / pitchX))));
+  const rows = Math.ceil(plans.length / cols);
+  const gridWidth = plans.length ? cols * pitchX - AISLE : 0;
+  const gridDepth = plans.length ? rows * pitchZ - AISLE : 0;
+
+  const room = {
+    halfX: Math.max(5, gridWidth / 2 + AISLE + WALL_SHELF_DEPTH),
+    minZ: Math.min(-6, FIRST_ROW_Z - gridDepth - AISLE - WALL_SHELF_DEPTH),
+    maxZ: MAX_Z,
+  };
+  // Grow the room if the walls cannot hold every new release.
+  while (wallCapacity(wallRuns(room), 1) < releases.length) {
+    room.halfX += 0.5;
+    room.minZ -= 1;
+  }
+
+  const placements = []; // { movie, x, y, z, yaw, tilt }
+  const signs = []; // { text, style, x, y, z, yaw, width, height }
+  const gondolas = []; // { genre, x, frontZ, backZ }
+  const place = (movie, x, y, z, yaw) =>
+    placements.push({ movie: index.get(movie), x, y: y + CASE_LIFT, z, yaw, tilt: TILT });
+
+  // New releases: newest first, in blocks of side-by-side copies, three titles high.
+  const runs = wallRuns(room);
+  let copies = MAX_COPIES;
+  while (copies > 1 && wallCapacity(runs, copies) < releases.length) copies -= 1;
+  // A handful goes in the middle of the back wall, in view from the entrance.
+  const backWall = runs[1];
+  const spare = Math.floor(backWall.columns / copies) - Math.ceil(releases.length / TIERS);
+  const stocked = spare >= 0 ? [{ ...backWall, first: Math.floor(spare / 2) }] : runs;
+  let next = 0;
+  for (const run of stocked) {
+    for (let block = run.first ?? 0; block < Math.floor(run.columns / copies); block += 1) {
+      for (let tier = 0; tier < TIERS && next < releases.length; tier += 1, next += 1) {
+        for (let copy = 0; copy < copies; copy += 1) {
+          const [x, z] = run.at((block * copies + copy + 0.5) * SLOT_WIDTH);
+          place(releases[next], x, WALL_TIERS[tier], z, run.yaw);
+        }
+      }
+    }
+  }
+
+  // Gondolas and their endcaps. Endcaps draw on their genre's whole catalogue,
+  // new releases included, best first.
+  const ranked = new Map();
+  for (const movie of [...movies].sort(featured)) {
+    if (!ranked.has(genreOf(movie))) ranked.set(genreOf(movie), []);
+    ranked.get(genreOf(movie)).push(movie);
+  }
+  const endcapsStocked = new Map(); // genre -> how many so far
+  plans.forEach(({ genre, titles, columns, firstSide }, i) => {
+    const x = (i % cols - (cols - 1) / 2) * pitchX;
+    const frontZ = FIRST_ROW_Z - Math.floor(i / cols) * pitchZ - ENDCAP_DEPTH; // of the body
+    const backZ = frontZ - (columns * SLOT_WIDTH + 2 * SIDE_MARGIN);
+    gondolas.push({ genre, x, frontZ, backZ });
+
+    // Down the right-hand side front to back, then up the left-hand side.
+    titles.forEach((movie, n) => {
+      const right = n < firstSide;
+      const column = Math.floor((right ? n : n - firstSide) / TIERS);
+      const along = SIDE_MARGIN + (column + 0.5) * SLOT_WIDTH;
+      const tier = (right ? n : n - firstSide) % TIERS;
+      place(movie, x + (right ? CASE_FROM_CENTRE : -CASE_FROM_CENTRE), GONDOLA_TIERS[tier],
+        right ? frontZ - along : backZ + along, right ? Math.PI / 2 : -Math.PI / 2);
+    });
+
+    // A genre's next endcap carries on down its ranking, wrapping only when it runs out.
+    const pool = ranked.get(genre);
+    const size = ENDCAP_COLUMNS * TIERS;
+    const earlier = endcapsStocked.get(genre) ?? 0;
+    endcapsStocked.set(genre, earlier + 1);
+    const stock = Array.from({ length: Math.min(size, pool.length) },
+      (_, k) => pool[(earlier * size + k) % pool.length]);
+    stock.forEach((movie, n) => {
+      place(movie, x + (n % ENDCAP_COLUMNS - (ENDCAP_COLUMNS - 1) / 2) * ENDCAP_SLOT,
+        GONDOLA_TIERS[Math.floor(n / ENDCAP_COLUMNS)], frontZ + GONDOLA.end + 0.09, 0);
+    });
+    const text = `${stock.every((m) => m.is_4k) ? '4K' : 'TOP'} ${genre.toUpperCase()}`;
+    signs.push({ text, style: 'endcap', x, y: 1.88, z: frontZ + GONDOLA.end, yaw: 0, width: 0.98, height: 0.2 });
+    for (const [yaw, dz] of [[0, 0.01], [Math.PI, -0.01]]) { // readable from both ends
+      signs.push({ text: genre.toUpperCase(), style: 'genre', x, y: 2.3, z: frontZ - 0.3 + dz, yaw, width: 1.7, height: 0.4 });
+    }
+  });
+
+  // "NEW RELEASES" banners, evenly spaced and flat against the three walls.
+  const back = WALL_SHELF_DEPTH / 2 - 0.07;
+  for (const run of runs) {
+    const length = run.columns * SLOT_WIDTH;
+    const count = Math.max(1, Math.round(length / 6));
+    for (let i = 0; i < count; i += 1) {
+      const [x, z] = run.at((i + 0.5) * length / count);
+      signs.push({
+        text: 'NEW RELEASES', style: 'release', y: 2.75, yaw: run.yaw, width: 3.2, height: 0.5,
+        x: x - Math.sin(run.yaw) * back, z: z - Math.cos(run.yaw) * back,
+      });
+    }
+  }
+
+  const { halfX, minZ, maxZ } = room;
+  const sideShelfEnd = maxZ - ENTRY;
+  const aabb = (minX, maxX, z0, z1) => ({ minX, maxX, minZ: z0, maxZ: z1 });
+  const colliders = [
+    // Walls.
+    aabb(-halfX - 1, -halfX, minZ - 1, maxZ + 1),
+    aabb(halfX, halfX + 1, minZ - 1, maxZ + 1),
+    aabb(-halfX, halfX, minZ - 1, minZ),
+    aabb(-halfX, halfX, maxZ, maxZ + 1),
+    // Wall shelving.
+    aabb(-halfX, -halfX + WALL_SHELF_DEPTH, minZ, sideShelfEnd),
+    aabb(halfX - WALL_SHELF_DEPTH, halfX, minZ, sideShelfEnd),
+    aabb(-halfX, halfX, minZ, minZ + WALL_SHELF_DEPTH),
+    // Gondolas, including their endcaps.
+    ...gondolas.map((g) => aabb(g.x - GONDOLA.depth / 2, g.x + GONDOLA.depth / 2,
+      g.backZ - GONDOLA.end, g.frontZ + ENDCAP_DEPTH)),
+  ];
+
+  // Start in front of an aisle, not an endcap.
+  const spawn = { x: plans.length && cols % 2 ? pitchX / 2 : 0, z: SPAWN_Z };
+  return { ...room, spawn, placements, gondolas, signs, colliders, sideShelfEnd };
+}
+
+// True if a walker of the given radius at (x, z) would overlap a wall or fixture.
+export function blocked(layout, x, z, radius = 0.25) {
+  return layout.colliders.some((box) => x > box.minX - radius && x < box.maxX + radius
+    && z > box.minZ - radius && z < box.maxZ + radius);
 }

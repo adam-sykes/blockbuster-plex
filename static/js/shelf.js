@@ -1,22 +1,28 @@
-// Movie cases on the shelves: one instanced mesh of bodies, one of covers per atlas sheet.
+// Movie cases on the shelves (a movie may have several copies):
+// one instanced mesh of bodies, one of covers per atlas sheet.
 import * as THREE from 'three';
-import { casePosition } from './layout.js';
+import { CASE_SCALE } from './layout.js';
 import { BLUE, canvasTexture, scene } from './scene.js';
 import { setStatus } from './ui.js';
 
-export const targets = []; // instanced meshes to raycast; userData.indices maps instanceId to a movie
+export const targets = []; // instanced meshes to raycast; userData.indices maps instanceId to a placement
 
 let movies = [];
-let layout = null;
+let placements = []; // where each case stands; see layout.js
 let bodies = null;
-const covers = []; // per movie: { mesh, instanceId }
+const covers = []; // per placement: { mesh, instanceId }
 
 const DEPTH = 0.1;
 const caseGeometry = new THREE.BoxGeometry(0.44, 0.66, DEPTH);
 const loader = new THREE.TextureLoader();
 const matrix = new THREE.Matrix4();
+const position = new THREE.Vector3();
+const offset = new THREE.Vector3();
+const rotation = new THREE.Quaternion();
+const euler = new THREE.Euler(0, 0, 0, 'YXZ'); // lean back first, then turn
+const size = new THREE.Vector3();
 
-export const movieAt = (index) => movies[index];
+export const movieAt = (id) => movies[placements[id].movie];
 
 export async function loadLibrary() {
   try {
@@ -32,15 +38,18 @@ export async function loadLibrary() {
   }
 }
 
-// Position and size one case. The cover sits just in front of the (scaled) body.
-export function setCaseScale(index, scale) {
-  const { x, y, z } = casePosition(layout, index);
-  matrix.makeScale(scale, scale, scale).setPosition(x, y, z);
-  bodies.setMatrixAt(index, matrix);
+// Position and size one case. The cover's offset is applied in the case's own space
+// before it is turned and tilted, so it stays flush with the front of the body.
+export function setCaseScale(id, scale) {
+  const { x, y, z, yaw, tilt } = placements[id];
+  const s = CASE_SCALE * scale;
+  rotation.setFromEuler(euler.set(-tilt, yaw, 0));
+  position.set(x, y, z);
+  bodies.setMatrixAt(id, matrix.compose(position, rotation, size.setScalar(s)));
   bodies.instanceMatrix.needsUpdate = true;
-  const { mesh, instanceId } = covers[index];
-  matrix.setPosition(x, y, z + (DEPTH / 2 + 0.002) * scale);
-  mesh.setMatrixAt(instanceId, matrix);
+  const { mesh, instanceId } = covers[id];
+  position.add(offset.set(0, 0, (DEPTH / 2 + 0.002) * s).applyQuaternion(rotation));
+  mesh.setMatrixAt(instanceId, matrix.compose(position, rotation, size));
   mesh.instanceMatrix.needsUpdate = true;
 }
 
@@ -65,8 +74,8 @@ function coverMaterial(atlas) {
 function addCoverPage(atlas, indices) {
   const geometry = new THREE.PlaneGeometry(0.44, 0.66);
   const offsets = new Float32Array(indices.length * 2);
-  indices.forEach((index, i) => {
-    const { atlas_col: col, atlas_row: row } = movies[index];
+  indices.forEach((id, i) => {
+    const { atlas_col: col, atlas_row: row } = movieAt(id);
     offsets[i * 2] = col * atlas.tile_width / atlas.sheet_size;
     // Atlas rows count down from the top of the image; texture v counts up from the bottom.
     offsets[i * 2 + 1] = 1 - (row + 1) * atlas.tile_height / atlas.sheet_size;
@@ -74,7 +83,7 @@ function addCoverPage(atlas, indices) {
   geometry.setAttribute('uvOffset', new THREE.InstancedBufferAttribute(offsets, 2));
   const mesh = new THREE.InstancedMesh(geometry, coverMaterial(atlas), indices.length);
   mesh.userData.indices = indices;
-  indices.forEach((index, instanceId) => { covers[index] = { mesh, instanceId }; });
+  indices.forEach((id, instanceId) => { covers[id] = { mesh, instanceId }; });
   return mesh;
 }
 
@@ -95,15 +104,15 @@ async function loadSheets(atlas, meshes) {
 
 export function stockShelves(library, roomLayout) {
   ({ movies } = library);
-  layout = roomLayout;
-  if (!movies.length) return;
+  ({ placements } = roomLayout);
+  if (!placements.length) return;
 
-  bodies = new THREE.InstancedMesh(caseGeometry, new THREE.MeshLambertMaterial({ color: BLUE }), movies.length);
-  bodies.userData.indices = movies.map((_, index) => index);
+  bodies = new THREE.InstancedMesh(caseGeometry, new THREE.MeshLambertMaterial({ color: BLUE }), placements.length);
+  bodies.userData.indices = placements.map((_, id) => id);
   const pages = Array.from({ length: library.atlas.pages }, () => []);
-  movies.forEach((movie, index) => pages[movie.atlas_page].push(index));
+  placements.forEach(({ movie }, id) => pages[movies[movie].atlas_page].push(id));
   const meshes = pages.map((indices) => addCoverPage(library.atlas, indices));
-  movies.forEach((_, index) => setCaseScale(index, 1));
+  placements.forEach((_, id) => setCaseScale(id, 1));
 
   for (const mesh of [bodies, ...meshes]) {
     mesh.computeBoundingSphere();

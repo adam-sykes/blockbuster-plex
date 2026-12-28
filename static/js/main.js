@@ -19,7 +19,7 @@ renderer.setAnimationLoop((time) => {
 });
 
 const library = await loadLibrary();
-const layout = computeLayout(library.movies.length);
-const shelfBacks = buildRoom(layout);
+const layout = computeLayout(library.movies);
+const solids = buildRoom(layout);
 stockShelves(library, layout);
-setRoom(layout, shelfBacks);
+setRoom(layout, solids);

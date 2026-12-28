@@ -11,13 +11,14 @@ const keys = new Set();
 const raycaster = new THREE.Raycaster();
 raycaster.far = 4;
 const centre = new THREE.Vector2(0, 0);
-let hovered = null; // movie index
-let layout = computeLayout(0);
-let occluder = null;
+let hovered = null; // case (placement) id
+let layout = computeLayout([]);
+let occluders = [];
 
-export function setRoom(roomLayout, shelfBacks) {
+export function setRoom(roomLayout, solidMeshes) {
   layout = roomLayout;
-  occluder = shelfBacks;
+  occluders = solidMeshes;
+  camera.position.set(layout.spawn.x, camera.position.y, layout.spawn.z);
 }
 
 function lock() {
@@ -25,19 +26,18 @@ function lock() {
   document.body.requestPointerLock()?.catch?.(() => {});
 }
 
-function setHover(index) {
-  if (index === hovered) return;
+function setHover(id) {
+  if (id === hovered) return;
   if (hovered !== null) setCaseScale(hovered, 1);
-  hovered = index;
+  hovered = id;
   if (hovered !== null) setCaseScale(hovered, 1.12);
   showHoverTitle(hovered === null ? null : movieAt(hovered).title);
 }
 
-// Index of the movie under the crosshair, or null. Shelf backs hide what is behind them.
+// The case under the crosshair, or null. Walls and fixtures hide what is behind them.
 function pick() {
-  if (!occluder) return null;
   raycaster.setFromCamera(centre, camera);
-  const hit = raycaster.intersectObjects([occluder, ...targets], false)[0];
+  const hit = raycaster.intersectObjects([...occluders, ...targets], false)[0];
   return hit?.object.userData.indices?.[hit.instanceId] ?? null;
 }
 
@@ -80,13 +80,9 @@ export function updateControls(delta) {
   const { x: oldX, z: oldZ } = p;
   controls.moveForward(forward / length * step);
   controls.moveRight(right / length * step);
-  // Stay inside the walls, and slide along shelves instead of passing through them.
-  p.x = THREE.MathUtils.clamp(p.x, -layout.halfX + 0.4, layout.halfX - 0.4);
-  p.z = THREE.MathUtils.clamp(p.z, layout.minZ + 0.4, layout.maxZ - 0.4);
-  if (blocked(layout, p.x, p.z)) {
-    if (!blocked(layout, p.x, oldZ)) p.z = oldZ;
-    else if (!blocked(layout, oldX, p.z)) p.x = oldX;
-    else p.set(oldX, p.y, oldZ);
-  }
+  // Apply each axis on its own, so walkers slide along walls and fixtures.
+  const { x: newX, z: newZ } = p;
+  p.x = blocked(layout, newX, oldZ) ? oldX : newX;
+  p.z = blocked(layout, p.x, newZ) ? oldZ : newZ;
   setHover(pick());
 }
