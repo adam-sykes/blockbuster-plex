@@ -123,6 +123,16 @@ Inline JSON in `.env` works with `docker run --env-file`, unquoted on one line. 
 
 The key is sent in the `X-Api-Key` header. If Tautulli rejects that, as versions before 2.18.0 do, it is retried as an `apikey` query parameter, which Tautulli or a proxy in front of it may record in access logs.
 
+### Live shoppers
+
+Everyone in the store sees the others walking around, with their Plex username over their head (guests are `Guest-XXXX` when sign-in is off). Shoppers do not collide. This uses a WebSocket at `/ws/store`:
+
+- A reverse proxy must pass WebSocket upgrades (in Nginx Proxy Manager, turn on "Websockets Support"), and must keep the `Host` header or send `X-Forwarded-Host`, or the connection is refused.
+- The room is held in memory, so run a single worker.
+- Limits: 32 shoppers, and 4 connections per Plex account.
+
+If the socket cannot connect, the store works as before.
+
 ### Run without Docker
 
 ```sh

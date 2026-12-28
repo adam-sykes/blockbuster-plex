@@ -7,6 +7,8 @@ h1, h2 { color: #ffcc00; margin-top: 0; }
 button, .watch { background: #ffcc00; color: #0a2472; border: 0; border-radius: 4px; padding: 10px 18px; font: bold 15px system-ui, sans-serif; cursor: pointer; text-decoration: none; }
 #crosshair { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 3px #000; pointer-events: none; }
 #hover { position: fixed; left: 50%; top: calc(50% + 24px); transform: translateX(-50%); background: #0a2472; color: #ffcc00; padding: 4px 12px; white-space: nowrap; pointer-events: none; }
+#online { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 4px 10px; font-size: 13px; white-space: nowrap; color: #ffcc00; background: rgba(10, 36, 114, .85); border-radius: 4px; pointer-events: none; }
+body:has(.screen:not([hidden])) #online { display: none; }
 #details { display: flex; gap: 20px; flex-wrap: wrap; }
 #poster { width: 180px; height: 270px; object-fit: cover; }
 #info { flex: 1; min-width: 220px; }

@@ -8,6 +8,7 @@ import { isTouch } from './device.js';
 import { buildDoors, updateDoors } from './doors.js';
 import { buildExterior } from './exterior.js';
 import { computeLayout } from './layout.js';
+import { connectMultiplayer, updateMultiplayer } from './multiplayer.js';
 import { buildNPCs, updateNPCs } from './npcs.js';
 import { buildParking } from './parking.js';
 import { buildRoom, camera, renderer, scene } from './scene.js';
@@ -29,7 +30,7 @@ let layout = null; // until the library has loaded
 function frame(time) {
   timer.update(time);
   const delta = Math.min(timer.getDelta(), 0.05);
-  updateDoors(delta, camera.position);
+  updateDoors(delta, camera.position, updateMultiplayer(time, delta));
   updateControls(delta);
   if (layout) setIndoors(camera.position.z < layout.door.z);
   updateTVs(time);
@@ -55,5 +56,6 @@ stockShelves(library, layout);
 buildNPCs(layout); // not in solids: they block neither walking nor picking
 setRoom(layout, solids);
 buildParking(layout);
+connectMultiplayer(); // after setRoom, so the first position sent is inside the store
 // No pointer to lock on touch: go straight in, unless there is an error to read.
 if (isTouch && !library.failed) hideScreens();
