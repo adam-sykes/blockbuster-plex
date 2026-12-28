@@ -3,3 +3,6 @@
 .venv
 .git
 .github
+tests/
+pytest.ini
+requirements-dev.txt

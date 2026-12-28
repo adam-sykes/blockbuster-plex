@@ -5,7 +5,7 @@ A low-poly, first-person browser app for browsing a Plex movie library like an o
 ## Current Prototype
 
 - **FastAPI proxy (`main.py`):** Pulls movie metadata via `python-plexapi` and proxies downscaled posters through Plex's photo transcoder so `X-Plex-Token` stays server-side.
-- **First-person browsing (`static/index.html`):** Standard WASD + mouse-look navigation (`PointerLockControls`) in a simple 3D room.
+- **First-person browsing (`static/`):** Standard WASD + mouse-look navigation (`PointerLockControls`) in a simple 3D room.
 - **Shelf & inspection:** Displays up to 30 movies on a walkable shelf with hover highlights, a click-to-inspect modal (poster, year, runtime, rating, synopsis), and a direct link to open the title in Plex.
 
 ## Quick Start
@@ -15,7 +15,7 @@ A low-poly, first-person browser app for browsing a Plex movie library like an o
 ```env
 PLEX_URL=http://plex:32400
 PLEX_TOKEN=your_plex_token_here
-PLEX_LIBRARY=Movies
+PLEX_LIBRARY=Films
 MOVIE_LIMIT=30
 ```
 
@@ -30,6 +30,8 @@ docker run --rm -p 8000:8000 --env-file .env blockbuster-plex
 
 3. Open http://localhost:8000.
 
+`PLEX_LIBRARY` defaults to `Films` and accepts a comma-separated list, such as `Films,4k Films`. Movies are taken from each library in turn, a film found in several (same Plex guid) appears once, and `MOVIE_LIMIT` applies to the combined list. A name that does not exist makes the load fail.
+
 `PLEX_URL` must be reachable from inside the container. `http://plex:32400` only works if the container shares a Docker network with a container named `plex` (add `--network <name>`); otherwise use the server's LAN address.
 
 ### Run without Docker
@@ -41,6 +43,15 @@ pip install -r requirements.txt
 set -a; . ./.env; set +a
 uvicorn main:app --port 8000
 ```
+
+### Tests
+
+```sh
+pip install -r requirements-dev.txt
+pytest
+```
+
+Plex is mocked, so no server is needed.
 
 ## API
 

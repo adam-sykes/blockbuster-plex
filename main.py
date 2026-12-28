@@ -8,20 +8,23 @@ in a thread pool.
 import logging
 import os
 import threading
+from itertools import zip_longest
 from pathlib import Path
 from urllib.parse import quote
 
 import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from plexapi.server import PlexServer
 
-INDEX_HTML = Path(__file__).parent / "static" / "index.html"
+STATIC_DIR = Path(__file__).parent / "static"
 TIMEOUT = 15  # seconds, for every call to Plex
 POSTER_WIDTH, POSTER_HEIGHT = 300, 450
 
 log = logging.getLogger("uvicorn.error")
 app = FastAPI(title="blockbuster-plex")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 _lock = threading.Lock()
 _cache = None  # {"movies": [...], "thumbs": {rating_key: thumb_path}}
@@ -30,7 +33,8 @@ _cache = None  # {"movies": [...], "thumbs": {rating_key: thumb_path}}
 def _config():
     url = os.getenv("PLEX_URL", "").strip().rstrip("/")
     token = os.getenv("PLEX_TOKEN", "").strip()
-    library = os.getenv("PLEX_LIBRARY", "").strip() or "Movies"
+    names = os.getenv("PLEX_LIBRARY", "").split(",")
+    libraries = [name.strip() for name in names if name.strip()] or ["Films"]
     if not url or not token:
         raise HTTPException(503, "PLEX_URL and PLEX_TOKEN must be set")
     try:
@@ -39,19 +43,38 @@ def _config():
         limit = 0
     if limit < 1:
         raise HTTPException(503, "MOVIE_LIMIT must be a positive integer")
-    return url, token, library, limit
+    return url, token, libraries, limit
 
 
 def _fetch_library():
-    url, token, library, limit = _config()
+    url, token, libraries, limit = _config()
     try:
         plex = PlexServer(url, token, timeout=TIMEOUT)
-        items = plex.library.section(library).search(libtype="movie", maxresults=limit)
+        results = [
+            plex.library.section(name).search(libtype="movie", maxresults=limit)
+            for name in libraries
+        ]
         machine_id = plex.machineIdentifier
-        movies, thumbs = [], {}
-        for item in items:
-            # Without this, reading an empty field costs one extra request per movie.
-            item._autoReload = False
+        # rating_key differs between libraries; guid identifies the film. Where two
+        # libraries hold it, keep the copy from the first-listed one.
+        preferred = {}
+        for items in results:
+            for item in items:
+                # Without this, reading an empty field costs one extra request per movie.
+                item._autoReload = False
+                preferred.setdefault(item.guid or int(item.ratingKey), item)
+        movies, thumbs, seen = [], {}, set()
+        # Alternate between libraries so the first one cannot use up the whole limit.
+        for item in (item for row in zip_longest(*results) for item in row):
+            if item is None:  # a shorter library has run out
+                continue
+            if len(movies) == limit:
+                break
+            identity = item.guid or int(item.ratingKey)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            item = preferred[identity]
             key = int(item.ratingKey)
             if item.thumb:
                 thumbs[key] = item.thumb
@@ -85,7 +108,7 @@ def _library(refresh=False):
 
 @app.get("/")
 def index():
-    return FileResponse(INDEX_HTML)
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/api/movies")
