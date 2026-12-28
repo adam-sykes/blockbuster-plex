@@ -200,11 +200,21 @@ def test_poster_request_error_is_502_without_token(client, plex, upstream, caplo
     (["Drama", "Comedy", "Horror"], "Horror"),
     (["Comedy", "Science Fiction"], "Sci-Fi"),
     (["Action", "Sci-Fi"], "Sci-Fi"),
-    (["Comedy", "Family"], "Animation"),
+    (["Comedy", "Family"], "Comedy"),
     (["Adventure", "Animation"], "Animation"),
     (["Action", "Comedy"], "Comedy"),
     (["Crime", "Adventure"], "Action"),
-    (["Documentary", "Mystery"], "Thriller"),
+    (["Documentary", "Mystery"], "Documentary"),
+    (["Comedy", "Music", "Family"], "Comedy"),  # School of Rock
+    (["Family", "Musical", "Music", "Biography", "Drama", "Romance"], "Family"),  # The Sound of Music
+    (["Musical", "Fantasy", "Romance", "Drama", "Family"], "Family"),  # Wicked
+    (["Family", "Musical", "Fantasy", "Drama", "Romance", "Adventure"], "Family"),  # Wicked: For Good
+    (["Action", "Adventure", "Comedy", "Family", "Fantasy", "Musical", "Science Fiction",
+      "TV Movie", "Drama"], "Action"),  # Descendants: Wicked Wonderland
+    (["Animation", "Family", "Comedy"], "Animation"),
+    (["Action", "Anime"], "Animation"),
+    (["Fantasy", "Kids"], "Family"),
+    (["Musical", "Music"], "Other"),
     (["Drama", "Documentary"], "Documentary"),
     (["drama"], "Drama"),
     (["Western"], "Other"),

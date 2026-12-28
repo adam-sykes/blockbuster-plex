@@ -42,17 +42,22 @@ ATLAS_COLS, ATLAS_ROWS = 12, 8
 TILES_PER_SHEET = ATLAS_COLS * ATLAS_ROWS
 NEWEST_COUNT, NEW_RELEASE_DAYS = 40, 365
 METADATA_BATCH = 100
-# First match wins.
-GENRE_PRIORITY = [
+# Aisles claimed by their tag wherever Plex lists it. First match wins.
+DEFINING_GENRES = [
+    ("Animation", {"animation", "anime"}),
     ("Horror", {"horror"}),
+    ("Documentary", {"documentary"}),
+]
+# The other aisles, in priority order.
+GENRE_PRIORITY = [
     ("Sci-Fi", {"sci-fi", "science fiction"}),
-    ("Animation", {"animation", "family"}),
     ("Comedy", {"comedy"}),
     ("Action", {"action", "adventure"}),
     ("Thriller", {"thriller", "crime", "mystery"}),
-    ("Documentary", {"documentary"}),
     ("Drama", {"drama"}),
 ]
+FAMILY_GENRES = {"family", "kids"}
+SCI_FI_DEPTH = 3  # Sci-Fi listed any later is a side note, not the film's aisle
 
 VIP_SPOTS = 6
 VIP_CACHE_SECONDS, VIP_RETRY_SECONDS = 30 * 60, 60
@@ -98,8 +103,20 @@ def _config():
 
 
 def _primary_genre(genres):
-    names = {genre.casefold() for genre in genres}
-    return next((label for label, matches in GENRE_PRIORITY if names & matches), "Other")
+    """The one aisle for a movie, given its genres in Plex's order."""
+    ordered = [genre.casefold() for genre in genres]
+    names = set(ordered)
+    for label, matches in DEFINING_GENRES:
+        if names & matches:
+            return label
+    if names & FAMILY_GENRES:
+        # A family film leaves the Family aisle only if its first genre says so.
+        return next((label for label, matches in GENRE_PRIORITY if ordered[0] in matches), "Family")
+    for label, matches in GENRE_PRIORITY:
+        candidates = ordered[:SCI_FI_DEPTH] if label == "Sci-Fi" else ordered
+        if matches.intersection(candidates):
+            return label
+    return "Other"
 
 
 def _genres(plex, items):

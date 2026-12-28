@@ -73,20 +73,47 @@ function genreGroups(movies) {
     .map(([genre, list]) => [genre, list.sort(byTitle)]);
 }
 
-// Split each genre evenly over as few gondolas as hold it, and each gondola's
-// titles over its two sides, so none is left nearly bare.
+// The titles for a genre's endcaps, best first, new releases included. They never
+// take more than half of its aisle titles, so a small genre's sides are not bare.
+function endcapPicks(ranked, slots, aisleCount) {
+  let spare = Math.floor(aisleCount / 2);
+  const picks = [];
+  for (const movie of ranked) {
+    if (picks.length === slots) break;
+    if (!movie.is_new_release) {
+      if (!spare) continue;
+      spare -= 1;
+    }
+    picks.push(movie);
+  }
+  return picks;
+}
+
+// Give each genre the fewest gondolas that hold whatever its endcaps do not, split
+// those titles evenly over them, and each gondola's titles over its two sides.
 function planGondolas(movies) {
   const capacity = MAX_COLUMNS * TIERS * 2;
+  const size = ENDCAP_COLUMNS * TIERS;
+  const ranked = new Map(); // genre -> whole catalogue, best first
+  for (const movie of [...movies].sort(featured)) {
+    if (!ranked.has(genreOf(movie))) ranked.set(genreOf(movie), []);
+    ranked.get(genreOf(movie)).push(movie);
+  }
   return genreGroups(movies).flatMap(([genre, list]) => {
-    const each = Math.ceil(list.length / Math.ceil(list.length / capacity));
-    const plans = [];
-    for (let start = 0; start < list.length; start += each) {
-      const titles = list.slice(start, start + each);
+    let count = 0, picks, sides;
+    do { // each gondola brings an endcap, which takes titles off the sides
+      count += 1;
+      picks = endcapPicks(ranked.get(genre), count * size, list.length);
+      const picked = new Set(picks.map((movie) => movie.rating_key));
+      sides = list.filter((movie) => !picked.has(movie.rating_key));
+    } while (sides.length > count * capacity);
+    const each = Math.ceil(sides.length / count);
+    return Array.from({ length: count }, (_, i) => {
+      const titles = sides.slice(i * each, (i + 1) * each);
       const firstSide = Math.ceil(titles.length / 2 / TIERS) * TIERS;
       const columns = Math.max(MIN_COLUMNS, firstSide / TIERS);
-      plans.push({ genre, titles, columns, firstSide });
-    }
-    return plans;
+      return { genre, titles, columns, firstSide, stock: picks.slice(i * size, (i + 1) * size) };
+    });
   });
 }
 
@@ -170,15 +197,8 @@ export function computeLayout(movies) {
     }
   }
 
-  // Gondolas and their endcaps. Endcaps draw on their genre's whole catalogue,
-  // new releases included, best first.
-  const ranked = new Map();
-  for (const movie of [...movies].sort(featured)) {
-    if (!ranked.has(genreOf(movie))) ranked.set(genreOf(movie), []);
-    ranked.get(genreOf(movie)).push(movie);
-  }
-  const endcapsStocked = new Map(); // genre -> how many so far
-  plans.forEach(({ genre, titles, columns, firstSide }, i) => {
+  // Gondolas and their endcaps.
+  plans.forEach(({ genre, titles, columns, firstSide, stock }, i) => {
     const x = (i % cols - (cols - 1) / 2) * pitchX;
     const frontZ = FIRST_ROW_Z - Math.floor(i / cols) * pitchZ - ENDCAP_DEPTH; // of the body
     const backZ = frontZ - (columns * SLOT_WIDTH + 2 * SIDE_MARGIN);
@@ -194,19 +214,14 @@ export function computeLayout(movies) {
         right ? frontZ - along : backZ + along, right ? Math.PI / 2 : -Math.PI / 2);
     });
 
-    // A genre's next endcap carries on down its ranking, wrapping only when it runs out.
-    const pool = ranked.get(genre);
-    const size = ENDCAP_COLUMNS * TIERS;
-    const earlier = endcapsStocked.get(genre) ?? 0;
-    endcapsStocked.set(genre, earlier + 1);
-    const stock = Array.from({ length: Math.min(size, pool.length) },
-      (_, k) => pool[(earlier * size + k) % pool.length]);
     stock.forEach((movie, n) => {
       place(movie, x + (n % ENDCAP_COLUMNS - (ENDCAP_COLUMNS - 1) / 2) * ENDCAP_SLOT,
         GONDOLA_TIERS[Math.floor(n / ENDCAP_COLUMNS)], frontZ + GONDOLA.end + 0.09, 0);
     });
-    const text = `${stock.every((m) => m.is_4k) ? '4K' : 'TOP'} ${genre.toUpperCase()}`;
-    signs.push({ text, style: 'endcap', x, y: 1.88, z: frontZ + GONDOLA.end, yaw: 0, width: 0.98, height: 0.2 });
+    if (stock.length) {
+      const text = `${stock.every((m) => m.is_4k) ? '4K' : 'TOP'} ${genre.toUpperCase()}`;
+      signs.push({ text, style: 'endcap', x, y: 1.88, z: frontZ + GONDOLA.end, yaw: 0, width: 0.98, height: 0.2 });
+    }
     for (const [yaw, dz] of [[0, 0.01], [Math.PI, -0.01]]) { // readable from both ends
       signs.push({ text: genre.toUpperCase(), style: 'genre', x, y: 2.3, z: frontZ - 0.3 + dz, yaw, width: 1.7, height: 0.4 });
     }
