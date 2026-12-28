@@ -2,21 +2,47 @@
 
 A low-poly, first-person browser app for browsing a Plex movie library like an old Blockbuster video store. Built with Three.js and a FastAPI backend proxy, packaged as a single Docker container.
 
-## Current Prototype
+## Features
 
-- **FastAPI proxy (`main.py`):** Pulls movie metadata via `python-plexapi` and proxies downscaled posters through Plex's photo transcoder so `X-Plex-Token` stays server-side.
-- **First-person browsing (`static/`):** Standard WASD + mouse-look navigation (`PointerLockControls`) in a simple 3D room.
-- **Shelf & inspection:** Displays the library on walkable shelf rows (instanced, textured from poster atlas sheets) with hover highlights, a click-to-inspect modal (poster, year, runtime, rating, synopsis), and a direct link to open the title in Plex.
+- **The store:** A lit strip-mall storefront and parking lot, sliding glass doors, genre aisles with featured endcaps, New Releases walls, a checkout counter with three cashiers, and ceiling TVs.
+- **Browsing:** Walk the aisles, point at a case to see its title, and click for the poster, year, runtime, rating, synopsis and a link that opens it in Plex.
+- **Sound:** Synthesized in the browser: store hum and lounge music, a door chime and case clicks.
+- **VIP parking (optional):** Reserved stalls for your top watchers, from Tautulli.
+- **Proxy (`main.py`):** Loads the library with `python-plexapi` and serves posters through Plex's photo transcoder, so `X-Plex-Token` stays on the server.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| WASD | Walk |
+| Mouse | Look |
+| Left click | Inspect the movie under the crosshair |
+| Esc | Pause, or close the movie details |
+| M | Mute or unmute (remembered between visits) |
+
+A mouse and keyboard are needed; there are no touch controls.
+
+## How movies are shelved
+
+Each movie gets one aisle, its `primary_genre`, from the first rule that applies:
+
+1. Tagged Animation or Anime: **Animation**. Failing that, Horror: **Horror**. Failing that, Documentary: **Documentary**. The tag's position in Plex's list does not matter.
+2. Tagged Family or Kids: the aisle matching its *first* genre if that is in the list below, otherwise **Family**.
+3. Otherwise the first match of **Sci-Fi** (only if among the first three genres), **Comedy**, **Action** (or Adventure), **Thriller** (or Crime, Mystery), **Drama**.
+4. Anything else: **Other**.
+
+Aisles are ordered alphabetically, with Other last, and titles within a genre A-Z.
+
+- New releases (see [API](#api)) go on the walls instead of the sides of the aisle racks. They can also be featured on an endcap.
+- Each rack has an endcap of up to 6 featured titles: 4K copies first, then by rating, year and date added.
+- A genre's endcaps take at most half of its titles that are not new releases, and those are not repeated on the sides.
 
 ## Quick Start
 
-1. Create a `.env` file in the project root:
+1. Copy `.env.example` to `.env` and set your Plex address and token:
 
-```env
-PLEX_URL=http://plex:32400
-PLEX_TOKEN=your_plex_token_here
-PLEX_LIBRARY=Films
-MOVIE_LIMIT=0
+```sh
+cp .env.example .env
 ```
 
    Do not quote the values: `docker run --env-file` would keep the quotes.
@@ -29,6 +55,12 @@ docker run --rm -p 8000:8000 --env-file .env blockbuster-plex
 ```
 
 3. Open http://localhost:8000.
+
+Instead of building, you can use the image that GitHub Actions publishes on every push to `main`, replacing `<owner>/<repo>` with this repository's path in lower case:
+
+```sh
+docker run --rm -p 8000:8000 --env-file .env ghcr.io/<owner>/<repo>:latest
+```
 
 `PLEX_LIBRARY` defaults to `Films` and accepts a comma-separated list, such as `Films,4k Films`. Movies are taken from each library in turn, a film found in several (same Plex guid) appears once, and `MOVIE_LIMIT` caps the combined list; `0` or unset means no limit. A name that does not exist makes the load fail.
 

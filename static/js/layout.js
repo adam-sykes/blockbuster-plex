@@ -110,7 +110,9 @@ function planGondolas(movies) {
     const each = Math.ceil(sides.length / count);
     return Array.from({ length: count }, (_, i) => {
       const titles = sides.slice(i * each, (i + 1) * each);
-      const firstSide = Math.ceil(titles.length / 2 / TIERS) * TIERS;
+      // Whole columns on the first side, unless a short list would leave the other bare.
+      const firstSide = titles.length > TIERS
+        ? Math.ceil(titles.length / 2 / TIERS) * TIERS : Math.ceil(titles.length / 2);
       const columns = Math.max(MIN_COLUMNS, firstSide / TIERS);
       return { genre, titles, columns, firstSide, stock: picks.slice(i * size, (i + 1) * size) };
     });
