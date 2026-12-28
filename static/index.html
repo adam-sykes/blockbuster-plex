@@ -15,16 +15,27 @@
 </script>
 </head>
 <body>
-<div id="crosshair"></div>
+<div id="crosshair" hidden></div>
 <div id="hover" hidden></div>
-<button id="mute" type="button">Sound: on (M)</button>
+<button id="mute" type="button" hidden>Sound: on (M)</button>
 
-<div id="start" class="screen">
+<div id="gate" class="screen" hidden>
+  <div class="panel card">
+    <p class="stripe">BLOCKBUSTER PLEX</p>
+    <h1>MEMBERSHIP REQUIRED</h1>
+    <p>This store is for members of our Plex movie library.</p>
+    <p id="gate-status" role="status"></p>
+    <button id="signin" type="button">Sign in with Plex</button>
+  </div>
+</div>
+
+<div id="start" class="screen" hidden>
   <div class="panel">
     <h1>BLOCKBUSTER PLEX</h1>
     <p>WASD to walk, mouse to look, click a movie to inspect it, Esc to pause.</p>
     <p id="status">Stocking the shelves...</p>
     <button id="enter">Enter the store</button>
+    <button id="logout" type="button" hidden>Log out</button>
   </div>
 </div>
 

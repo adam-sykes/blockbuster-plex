@@ -20,17 +20,21 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from itertools import zip_longest
 from pathlib import Path
 from urllib.parse import quote
 
 import requests
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from plexapi.server import PlexServer
+from starlette.concurrency import run_in_threadpool
+
+import auth
 
 STATIC_DIR = Path(__file__).parent / "static"
 TIMEOUT = 15  # seconds, for every call to Plex
@@ -76,7 +80,18 @@ def _hide_api_key(record):
 for _name in ("urllib3.connection", "urllib3.connectionpool"):
     logging.getLogger(_name).addFilter(_hide_api_key)
 
-app = FastAPI(title="blockbuster-plex")
+
+@asynccontextmanager
+async def _lifespan(app):
+    await run_in_threadpool(auth.startup)
+    yield
+
+
+# The API docs are only served when sign-in is off.
+_docs = {} if not auth.auth_required() else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(title="blockbuster-plex", lifespan=_lifespan, **_docs)
+app.include_router(auth.router)
+MEMBERS_ONLY = [Depends(auth.require_member)]  # every data route needs this
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 _lock = threading.Lock()
@@ -100,6 +115,9 @@ def _config():
     if limit < 0:
         raise HTTPException(503, "MOVIE_LIMIT must be 0 (no limit) or a positive integer")
     return url, token, libraries, limit or None  # None: no limit
+
+
+auth.plex_config = _config
 
 
 def _primary_genre(genres):
@@ -373,7 +391,7 @@ def _top_users(url, key):
     return sorted(watched, key=lambda row: row["total_duration"], reverse=True)[:VIP_SPOTS]
 
 
-@app.get("/api/vip-parking")
+@app.get("/api/vip-parking", dependencies=MEMBERS_ONLY)
 def vip_parking():
     url = os.getenv("TAUTULLI_URL", "").strip().rstrip("/")
     key = os.getenv("TAUTULLI_API_KEY", "").strip()
@@ -398,13 +416,13 @@ def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
-@app.get("/api/movies")
+@app.get("/api/movies", dependencies=MEMBERS_ONLY)
 def movies(refresh: bool = False):
     library = _library(refresh)
     return {"movies": library["movies"], "atlas": library["atlas"]}
 
 
-@app.get("/api/atlas/{page}")
+@app.get("/api/atlas/{page}", dependencies=MEMBERS_ONLY)
 def atlas(page: int, v: str | None = None):
     library = _library()
     version = library["atlas"]["version"]
@@ -419,7 +437,7 @@ def atlas(page: int, v: str | None = None):
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": cache})
 
 
-@app.get("/api/poster/{rating_key}")
+@app.get("/api/poster/{rating_key}", dependencies=MEMBERS_ONLY)
 def poster(rating_key: int):
     thumb = _library()["thumbs"].get(rating_key)
     if not thumb:

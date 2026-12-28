@@ -6,9 +6,11 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+import auth
 import main
 
 TOKEN = "secret-token-123"
+SECRET = "test-session-secret-0123456789abcdef"
 
 
 def tags(*names):
@@ -69,6 +71,10 @@ def environment(monkeypatch, tmp_path):
         monkeypatch.delenv(f"TAUTULLI_{name}", raising=False)
     monkeypatch.delenv("VIP_PARKING_CONFIG", raising=False)
     monkeypatch.setattr(main, "_vip", {"spots": [], "expires": 0.0})
+    monkeypatch.delenv("PLEX_AUTH_REQUIRED", raising=False)  # tests run with sign-in on
+    monkeypatch.delenv("PLEX_CLIENT_ID", raising=False)
+    monkeypatch.setenv("SESSION_SECRET", SECRET)
+    monkeypatch.setattr(auth, "_machine", {})
 
 
 @pytest.fixture
@@ -79,5 +85,13 @@ def plex(monkeypatch):
 
 
 @pytest.fixture
-def client():
+def anonymous():
     return TestClient(main.app)
+
+
+@pytest.fixture
+def client():
+    """A signed-in member."""
+    member = TestClient(main.app)
+    member.cookies.set(auth.SESSION_COOKIE, auth.sign("session", {"username": "amy"}, 3600))
+    return member

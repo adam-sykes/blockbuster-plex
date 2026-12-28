@@ -8,6 +8,7 @@ A low-poly, first-person browser app for browsing a Plex movie library like an o
 - **Browsing:** Walk the aisles, point at a case to see its title, and click for the poster, year, runtime, rating, synopsis and a link that opens it in Plex.
 - **Sound:** Synthesized in the browser: store hum and lounge music, a door chime and case clicks.
 - **VIP parking (optional):** Reserved stalls for your top watchers, from Tautulli.
+- **Members only:** Visitors sign in with Plex, and get in only if their account can open the store's libraries on your server.
 - **Proxy (`main.py`):** Loads the library with `python-plexapi` and serves posters through Plex's photo transcoder, so `X-Plex-Token` stays on the server.
 
 ## Controls
@@ -39,7 +40,7 @@ Aisles are ordered alphabetically, with Other last, and titles within a genre A-
 
 ## Quick Start
 
-1. Copy `.env.example` to `.env` and set your Plex address and token:
+1. Copy `.env.example` to `.env` and set your Plex address, token and a `SESSION_SECRET` (`openssl rand -hex 32`):
 
 ```sh
 cp .env.example .env
@@ -65,6 +66,22 @@ docker run --rm -p 8000:8000 --env-file .env ghcr.io/<owner>/<repo>:latest
 `PLEX_LIBRARY` defaults to `Films` and accepts a comma-separated list, such as `Films,4k Films`. Movies are taken from each library in turn, a film found in several (same Plex guid) appears once, and `MOVIE_LIMIT` caps the combined list; `0` or unset means no limit. A name that does not exist makes the load fail.
 
 `PLEX_URL` must be reachable from inside the container. `http://plex:32400` only works if the container shares a Docker network with a container named `plex` (add `--network <name>`); otherwise use the server's LAN address.
+
+### Sign-in
+
+Visitors see a "Membership required" card until they sign in with Plex. They get in if their account has your server and **every** library in `PLEX_LIBRARY`. Sign-in opens a popup, or uses the same tab if popups are blocked.
+
+| Variable | Meaning |
+| --- | --- |
+| `PLEX_AUTH_REQUIRED` | Default `true`. Only `false` turns sign-in off, for local development. |
+| `SESSION_SECRET` | Required while sign-in is on: at least 32 random characters. Changing it signs everyone out. |
+| `PLEX_CLIENT_ID` | Optional ID this app presents to plex.tv. Derived from `SESSION_SECRET` if unset. |
+
+- **Upgrading:** set `SESSION_SECRET` first, or the data endpoints answer 503.
+- **"Allowed without auth":** if Plex lets this app in without a token (Settings, Network, "List of IP addresses and networks that are allowed without auth"), library access cannot be checked, so sign-in is refused and a warning is logged.
+- **Sessions** last 24 hours and are not stored on the server. Removing someone's share takes effect when their session expires, and a copied cookie stays valid after logout until then.
+- **Restrictions:** the store is loaded with your token, so members with rating or label restrictions still see every movie in the library.
+- **HTTPS:** cookies are marked `Secure` for HTTPS requests, including those from a reverse proxy that sends `X-Forwarded-Proto: https`. Use HTTPS for anything beyond your own network.
 
 ### VIP parking (optional)
 
@@ -95,7 +112,7 @@ docker run --rm -p 8000:8000 --env-file .env \
 
 Inline JSON in `.env` works with `docker run --env-file`, unquoted on one line. To source `.env` in a shell instead (below), wrap the JSON in single quotes or use a file.
 
-**Privacy:** the app has no login, so anyone who can reach it sees these users' names and watch hours, from the signs or `/api/vip-parking`. A sign shows the config `name`, else the Tautulli friendly name (often a real name), else the username. Leave the Tautulli variables unset if that is not acceptable.
+**Privacy:** every signed-in member (or, with sign-in off, anyone who can reach the app) sees these users' names and watch hours, from the signs or `/api/vip-parking`. A sign shows the config `name`, else the Tautulli friendly name (often a real name), else the username. Leave the Tautulli variables unset if that is not acceptable.
 
 The key is sent in the `X-Api-Key` header. If Tautulli rejects that, as versions before 2.18.0 do, it is retried as an `apikey` query parameter, which Tautulli or a proxy in front of it may record in access logs.
 
@@ -120,6 +137,8 @@ Plex is mocked, so no server is needed.
 
 ## API
 
+The data endpoints below return 401 without a session. Sign-in uses `POST /api/auth/login`, `GET /api/auth/poll/{pin_id}`, `GET /api/auth/me` and `POST /api/auth/logout`.
+
 - `GET /api/movies` returns `{"movies": [...], "atlas": {...}}`. The list is cached in memory; add `?refresh=true` to reload it and rebuild the atlases.
   - Each movie includes `genres`, `primary_genre`, `added_at` (Unix seconds), `title_sort`, `is_new_release` (among the 40 most recently added, or released in the last 365 days), `is_4k` (the kept copy is from a library with "4k" in its name) and its `atlas_page`, `atlas_col`, `atlas_row`.
   - `atlas` holds `cols`, `rows`, `pages`, `sheet_size`, `tile_width`, `tile_height` and `version`.
@@ -129,6 +148,6 @@ Plex is mocked, so no server is needed.
 
 ## Notes
 
-- The app has no login. Anyone who can reach port 8000 can see the movie list, so do not expose it to the internet as is.
+- The store's HTML and JavaScript are public so the sign-in card can load; movie and viewer data are not. With sign-in off, do not expose the app to the internet.
 - The browser loads Three.js from the jsDelivr CDN, so it needs internet access.
 - Every atlas sheet stays in GPU memory (about 22 MB each with mipmaps), so very large libraries need a capable graphics card.

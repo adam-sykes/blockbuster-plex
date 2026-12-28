@@ -56,6 +56,8 @@ def test_index(client):
     ("/static/js/shelf.js", "javascript"),
     ("/static/js/ui.js", "javascript"),
     ("/static/js/layout.js", "javascript"),
+    ("/static/js/auth.js", "javascript"),
+    ("/static/js/store.js", "javascript"),
     ("/static/css/styles.css", "text/css"),
 ])
 def test_static_assets(client, path, content_type):

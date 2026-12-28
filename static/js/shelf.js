@@ -27,6 +27,7 @@ export const movieAt = (id) => movies[placements[id].movie];
 export async function loadLibrary() {
   try {
     const response = await fetch('/api/movies');
+    if (response.status === 401) location.reload(); // session ended: back to the sign-in card
     const body = await response.json();
     if (!response.ok) throw new Error(body.detail || response.statusText);
     const count = body.movies.length;
