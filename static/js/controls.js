@@ -1,9 +1,11 @@
-// Pointer lock, WASD walking with bounds, hover highlight and click-to-inspect.
+// Pointer lock or touch, WASD walking with bounds, hover highlight and click-to-inspect.
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { isTouch } from './device.js';
 import { blocked, computeLayout } from './layout.js';
-import { camera } from './scene.js';
+import { camera, renderer } from './scene.js';
 import { movieAt, setCaseScale, targets } from './shelf.js';
+import { initTouch } from './touch.js';
 import { $, hideScreens, isModalOpen, showHoverTitle, showModal, showStart } from './ui.js';
 
 const controls = new PointerLockControls(camera, document.body);
@@ -11,6 +13,9 @@ const keys = new Set();
 const raycaster = new THREE.Raycaster();
 raycaster.far = 4;
 const centre = new THREE.Vector2(0, 0);
+const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+const LOOK_SPEED = 0.005; // radians per pixel dragged
+const MAX_PITCH = (80 * Math.PI) / 180;
 let hovered = null; // case (placement) id
 let layout = computeLayout([]);
 let occluders = [];
@@ -22,7 +27,16 @@ export function setRoom(roomLayout, solidMeshes) {
   camera.rotation.set(0, 0, 0); // facing the storefront
 }
 
-function lock() {
+// Whether the visitor is in the store, not on one of its screens.
+const active = () => (isTouch
+  ? ['gate', 'start', 'modal'].every((id) => $(id).hidden)
+  : controls.isLocked);
+
+function enter() {
+  if (isTouch) {
+    hideScreens();
+    return;
+  }
   // Browsers can refuse a re-lock right after Esc; the start screen stays up for another click.
   document.body.requestPointerLock()?.catch?.(() => {});
 }
@@ -35,22 +49,23 @@ function setHover(id) {
   showHoverTitle(hovered === null ? null : movieAt(hovered).title);
 }
 
-// The case under the crosshair, or null. Walls and fixtures hide what is behind them.
-function pick() {
-  raycaster.setFromCamera(centre, camera);
+// The case under the crosshair (or a tap), or null. Walls and fixtures hide what is behind them.
+function pick(point = centre) {
+  raycaster.setFromCamera(point, camera);
   const hit = raycaster.intersectObjects([...occluders, ...targets], false)[0];
   return hit?.object.userData.indices?.[hit.instanceId] ?? null;
 }
 
 function openModal(movie) {
   showModal(movie); // shown before unlocking so the start screen stays hidden
-  controls.unlock();
+  if (isTouch) releaseInput();
+  else controls.unlock();
 }
 
-$('enter').addEventListener('click', lock);
+$('enter').addEventListener('click', enter);
 $('close').addEventListener('click', () => {
   showStart();
-  lock();
+  enter();
 });
 controls.addEventListener('lock', hideScreens);
 controls.addEventListener('unlock', () => {
@@ -65,14 +80,54 @@ document.addEventListener('mousedown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && isModalOpen()) {
     showStart();
-  } else if (controls.isLocked) {
+  } else if (active()) {
     keys.add(event.code);
   }
 });
 document.addEventListener('keyup', (event) => keys.delete(event.code));
 
+function look(dx, dy) {
+  euler.setFromQuaternion(camera.quaternion);
+  euler.y -= dx * LOOK_SPEED;
+  euler.x = THREE.MathUtils.clamp(euler.x - dy * LOOK_SPEED, -MAX_PITCH, MAX_PITCH);
+  camera.quaternion.setFromEuler(euler);
+}
+
+function tap(x, y) {
+  if (!active()) return;
+  const box = renderer.domElement.getBoundingClientRect();
+  const id = pick(new THREE.Vector2(
+    (x - box.left) / box.width * 2 - 1,
+    1 - (y - box.top) / box.height * 2));
+  if (id !== null) openModal(movieAt(id));
+}
+
+let releaseTouch = () => {};
+
+function releaseInput() {
+  releaseTouch();
+  keys.clear();
+}
+
+if (isTouch) {
+  releaseTouch = initTouch({
+    canvas: renderer.domElement,
+    isActive: active,
+    hold: (code, down) => (down ? keys.add(code) : keys.delete(code)),
+    look,
+    tap,
+    menu: () => {
+      releaseInput();
+      showStart();
+    },
+  });
+  // A finger lifted while the page is away or turning may never be reported.
+  for (const type of ['blur', 'orientationchange']) addEventListener(type, releaseInput);
+  document.addEventListener('visibilitychange', releaseInput);
+}
+
 export function updateControls(delta) {
-  if (!controls.isLocked) return;
+  if (!active()) return;
   const step = 2.8 * delta;
   const forward = keys.has('KeyW') - keys.has('KeyS');
   const right = keys.has('KeyD') - keys.has('KeyA');
@@ -85,5 +140,5 @@ export function updateControls(delta) {
   const { x: newX, z: newZ } = p;
   p.x = blocked(layout, newX, oldZ) ? oldX : newX;
   p.z = blocked(layout, p.x, newZ) ? oldZ : newZ;
-  setHover(pick());
+  if (!isTouch) setHover(pick()); // a finger picks where it taps
 }

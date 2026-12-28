@@ -35,7 +35,7 @@ export async function loadLibrary() {
     return body;
   } catch (error) {
     setStatus(`Could not stock the shelves: ${error.message}. Reload to retry.`);
-    return { movies: [], atlas: null };
+    return { movies: [], atlas: null, failed: true };
   }
 }
 
