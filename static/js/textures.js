@@ -343,3 +343,161 @@ export const marqueeTexture = () => canvasTexture(1024, 256, (ctx) => {
   ctx.font = '700 46px system-ui, sans-serif';
   ctx.fillText('P L E X   V I D E O', 505, 200, 800);
 });
+
+// Faces, uniform details, the bee cage's wire and a "Z" for the three cashiers, all in
+// one texture. Everything but the features is clear. `cells` as in counterAtlas().
+export function npcAtlas() {
+  const width = 1024, height = 512;
+  const cells = {};
+  const texture = canvasTexture(width, height, (ctx) => {
+    const cell = (name, x, y, w, h, draw) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.clip();
+      ctx.lineCap = 'round';
+      draw();
+      ctx.restore();
+      cells[name] = [(x + 2) / width, 1 - (y + h - 2) / height, (w - 4) / width, (h - 4) / height];
+    };
+    const oval = (x, y, rx, ry, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    const stroke = (color, lineWidth, x0, y0, cx, cy, x1, y1) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.stroke();
+    };
+
+    // Asleep: heavy closed lids with lashes, a little open mouth, rosy cheeks.
+    cell('faceGirl', 0, 0, 256, 256, () => {
+      for (const x of [76, 180]) {
+        stroke('#9a6f78', 7, x - 30, 122, x, 112, x + 30, 122);
+        stroke('#2a1a18', 10, x - 32, 136, x, 164, x + 32, 136);
+        for (const dx of [-18, 0, 18]) stroke('#2a1a18', 5, x + dx, 149, x + dx, 155, x + dx * 1.3, 164);
+        const out = x < 128 ? -1 : 1; // winged eyeliner at the outer corner
+        stroke('#161018', 8, x + out * 31, 137, x + out * 43, 136, x + out * 50, 122);
+        stroke('#34308a', 6, x - 24, 98, x, 92, x + 24, 98);
+        oval(x, 184, 22, 11, '#eba5a5');
+      }
+      // Soft pink lips.
+      ctx.fillStyle = '#e0708e';
+      ctx.beginPath();
+      ctx.moveTo(106, 212);
+      ctx.quadraticCurveTo(117, 198, 128, 206);
+      ctx.quadraticCurveTo(139, 198, 150, 212);
+      ctx.quadraticCurveTo(128, 232, 106, 212);
+      ctx.fill();
+      stroke('#a8435f', 3, 108, 212, 128, 217, 148, 212);
+    });
+
+    // "Not the bees!": whites all round, raised brows, a yelling mouth.
+    cell('faceCage', 256, 0, 256, 256, () => {
+      for (const [x, s] of [[78, -1], [178, 1]]) {
+        oval(x, 112, 31, 27, '#2b1d16');
+        oval(x, 112, 27, 23, '#ffffff');
+        oval(x - s * 3, 114, 9, 9, '#1d140f');
+        stroke('#2b1d16', 11, x - s * 30, 58, x, 56, x + s * 30, 80);
+      }
+      stroke('#a86f55', 4, 80, 36, 128, 28, 176, 36);
+      oval(128, 204, 46, 38, '#7a2f28');
+      oval(128, 204, 39, 32, '#240b0b');
+      ctx.fillStyle = '#f4efe2';
+      ctx.fillRect(104, 174, 48, 11);
+      oval(128, 222, 24, 12, '#c25a5e');
+      for (let i = 0; i < 70; i += 1) { // stubble
+        const x = 34 + (i * 53) % 190, y = 166 + (i * 29) % 82;
+        if (Math.hypot(x - 128, y - 204) > 52) oval(x, y, 2.5, 2.5, '#6b4a3a');
+      }
+    });
+
+    // Boston Terrier: white blaze and big glossy eyes on a black head.
+    cell('faceDog', 512, 0, 256, 256, () => {
+      ctx.fillStyle = '#f2efe8';
+      ctx.beginPath();
+      ctx.moveTo(116, 0);
+      ctx.lineTo(140, 0);
+      ctx.quadraticCurveTo(136, 110, 196, 176);
+      ctx.lineTo(206, 256);
+      ctx.lineTo(50, 256);
+      ctx.lineTo(60, 176);
+      ctx.quadraticCurveTo(120, 110, 116, 0);
+      ctx.fill();
+      for (const x of [58, 198]) {
+        oval(x, 118, 34, 33, '#e8e0d4');
+        oval(x, 119, 30, 30, '#3a2014');
+        oval(x, 119, 21, 22, '#0b0706');
+        oval(x - 9, 107, 9, 9, '#ffffff');
+        oval(x + 10, 130, 4, 4, '#ffffff');
+        stroke('#4a4a55', 6, x - 26, 76, x, 66, x + 26, 76);
+      }
+    });
+
+    // Front of the muzzle: nose, mouth and a tip of tongue.
+    cell('muzzle', 768, 128, 192, 128, () => {
+      oval(96, 32, 42, 25, '#121014');
+      oval(82, 25, 9, 6, '#6a6670');
+      oval(96, 98, 17, 17, '#e2737f');
+      stroke('#1d1a1f', 7, 96, 52, 96, 66, 96, 80);
+      stroke('#1d1a1f', 7, 48, 70, 68, 94, 96, 80);
+      stroke('#1d1a1f', 7, 144, 70, 124, 94, 96, 80);
+    });
+
+    // Polo placket with its two buttons.
+    cell('placket', 960, 0, 64, 192, () => {
+      ctx.fillStyle = '#163da8';
+      ctx.fillRect(10, 0, 44, 192);
+      ctx.fillStyle = '#5d8cf5';
+      ctx.fillRect(10, 0, 5, 192);
+      for (const y of [58, 134]) oval(32, y, 11, 11, '#f4f1e6');
+    });
+
+    // Yellow torn-ticket nametags.
+    [['tagTheo', 'THEO', 0], ['tagGirl', 'BOMCHU', 256], ['tagCage', 'MR CAGE', 512]].forEach(([name, label, x]) => {
+      cell(name, x, 256, 256, 128, () => {
+        ctx.fillStyle = '#ffcc00';
+        ctx.beginPath();
+        ctx.moveTo(4, 4);
+        ctx.lineTo(252, 4);
+        for (let i = 1; i <= 6; i += 1) ctx.lineTo(252 - (i % 2) * 24, 4 + i * 20);
+        ctx.lineTo(4, 124);
+        ctx.arc(4, 64, 18, Math.PI / 2, -Math.PI / 2, true); // ticket punch
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#0a2472';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 76px system-ui, sans-serif';
+        ctx.fillText(label, 124, 68, 200);
+      });
+    });
+
+    cell('zed', 768, 0, 128, 128, () => {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'italic 900 112px monospace';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = '#1b2a78';
+      ctx.strokeText('Z', 64, 68);
+      ctx.fillStyle = '#e8f4ff';
+      ctx.fillText('Z', 64, 68);
+    });
+
+    // Wire mesh, wrapped once round the cage.
+    cell('cage', 0, 384, 1024, 128, () => {
+      ctx.fillStyle = '#c3c9d4';
+      for (let x = 0; x < 1024; x += 1024 / 24) ctx.fillRect(x, 0, 4, 128);
+      for (let y = 0; y <= 124; y += 124 / 5) ctx.fillRect(0, y, 1024, 4);
+    });
+  });
+  texture.anisotropy = 8;
+  return { texture, cells };
+}

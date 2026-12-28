@@ -6,6 +6,7 @@ import { buildCounter } from './counter.js';
 import { buildDoors, updateDoors } from './doors.js';
 import { buildExterior } from './exterior.js';
 import { computeLayout } from './layout.js';
+import { buildNPCs, updateNPCs } from './npcs.js';
 import { buildRoom, camera, renderer, scene } from './scene.js';
 import { loadLibrary, stockShelves } from './shelf.js';
 import { buildTVs, updateTVs } from './tvs.js';
@@ -25,6 +26,7 @@ renderer.setAnimationLoop((time) => {
   updateControls(delta);
   if (layout) setIndoors(camera.position.z < layout.door.z);
   updateTVs(time);
+  updateNPCs(time, delta, camera.position);
   renderer.render(scene, camera);
 });
 
@@ -35,4 +37,5 @@ const solids = [
   ...buildTVs(layout, library.movies),
 ];
 stockShelves(library, layout);
+buildNPCs(layout); // not in solids: they block neither walking nor picking
 setRoom(layout, solids);
