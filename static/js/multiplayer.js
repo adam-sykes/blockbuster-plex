@@ -12,7 +12,7 @@ const SNAP = 4; // metres; further than this is a jump, not a walk
 const FIRST_RETRY_MS = 1000, MAX_RETRY_MS = 30000;
 const FINAL_CODES = [4401, 4403]; // signed out, or refused: retrying cannot help
 
-const shoppers = new Map(); // id -> { avatar, x, z, yaw, target, phase, stride }
+const shoppers = new Map(); // id -> { name, avatar, x, z, yaw, target, phase, stride }
 const positioned = []; // those with a position, rebuilt each frame
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 let socket = null;
@@ -39,7 +39,7 @@ function place(shopper, { x, z, yaw }) {
 function add({ id, name, ...pose }) {
   const avatar = createAvatar(id, name);
   if (!avatar) return;
-  const shopper = { avatar, x: 0, z: 0, yaw: 0, target: null, phase: 0, stride: 0 };
+  const shopper = { name, avatar, x: 0, z: 0, yaw: 0, target: null, phase: 0, stride: 0 };
   place(shopper, pose);
   shoppers.set(id, shopper);
 }
@@ -129,6 +129,11 @@ export function connectMultiplayer() {
     if (event.persisted) open();
   });
 }
+
+// Where everyone else is, for the store directory. `color` is their shirt's.
+export const getShoppers = () => [...shoppers.values()]
+  .filter((shopper) => shopper.target)
+  .map(({ name, x, z, avatar }) => ({ name, x, z, color: avatar.colors.shirt }));
 
 // Called every frame. Returns where the other shoppers are, so doors open for them.
 export function updateMultiplayer(time, delta) {

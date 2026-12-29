@@ -56,7 +56,7 @@ function flipMute() {
 for (const id of ['enter', 'close']) $(id).addEventListener('click', startAudio);
 $('mute').addEventListener('click', flipMute);
 if (isTouch) {
-  $('help').textContent = 'Hold the arrows to walk, drag to look, tap a movie to inspect it.';
+  $('help').textContent = 'Hold the arrows to walk, drag to look, tap a movie to inspect it, Map for the floor plan.';
   // There is no Enter click here, so any touch unlocks sound (iOS wants the finger lifting).
   for (const type of ['pointerdown', 'touchend']) document.addEventListener(type, startAudio, true);
 }
