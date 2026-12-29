@@ -62,6 +62,7 @@ const featured = (a, b) => Number(b.is_4k) - Number(a.is_4k)
   || newest(a, b);
 
 const genreOf = (movie) => movie.primary_genre || 'Other';
+const aabb = (minX, maxX, minZ, maxZ) => ({ minX, maxX, minZ, maxZ });
 
 // Aisle movies by genre: genres alphabetical with "Other" last, titles A-Z.
 function genreGroups(movies) {
@@ -179,7 +180,7 @@ export function computeLayout(movies) {
 
   const placements = []; // { movie, x, y, z, yaw, tilt }
   const signs = []; // { text, style, x, y, z, yaw, width, height }
-  const gondolas = []; // { genre, x, frontZ, backZ }
+  const gondolas = []; // { genre, x, frontZ, backZ, box }, box being its footprint
   const place = (movie, x, y, z, yaw) =>
     placements.push({ movie: index.get(movie), x, y: y + CASE_LIFT, z, yaw, tilt: TILT });
 
@@ -208,7 +209,8 @@ export function computeLayout(movies) {
     const x = (i % cols - (cols - 1) / 2) * pitchX;
     const frontZ = FIRST_ROW_Z - Math.floor(i / cols) * pitchZ - ENDCAP_DEPTH; // of the body
     const backZ = frontZ - (columns * SLOT_WIDTH + 2 * SIDE_MARGIN);
-    gondolas.push({ genre, x, frontZ, backZ });
+    const box = aabb(x - GONDOLA.depth / 2, x + GONDOLA.depth / 2, backZ - GONDOLA.end, frontZ + ENDCAP_DEPTH);
+    gondolas.push({ genre, x, frontZ, backZ, box });
 
     // Down the right-hand side front to back, then up the left-hand side.
     titles.forEach((movie, n) => {
@@ -269,7 +271,11 @@ export function computeLayout(movies) {
 
   const { halfX, minZ, maxZ } = room;
   const sideShelfEnd = maxZ - ENTRY;
-  const aabb = (minX, maxX, z0, z1) => ({ minX, maxX, minZ: z0, maxZ: z1 });
+  const wallShelves = [ // left, right, back
+    aabb(-halfX, -halfX + WALL_SHELF_DEPTH, minZ, sideShelfEnd),
+    aabb(halfX - WALL_SHELF_DEPTH, halfX, minZ, sideShelfEnd),
+    aabb(-halfX, halfX, minZ, minZ + WALL_SHELF_DEPTH),
+  ];
   const front = maxZ + 0.1; // outer face of the storefront
   const lotZ = maxZ + LOT;
   // `open` is kept up to date by doors.js; the doorway is solid until it is true.
@@ -292,18 +298,13 @@ export function computeLayout(movies) {
     aabb(GUMBALL.x - GUMBALL.half, GUMBALL.x + GUMBALL.half, GUMBALL.z - GUMBALL.half, GUMBALL.z + GUMBALL.half),
     // The video drop: its panel, and the chute out on the sidewalk.
     aabb(DROP_BOX.x - DROP_BOX.width / 2, DROP_BOX.x + DROP_BOX.width / 2, maxZ, front + DROP_BOX.reach),
-    // Wall shelving.
-    aabb(-halfX, -halfX + WALL_SHELF_DEPTH, minZ, sideShelfEnd),
-    aabb(halfX - WALL_SHELF_DEPTH, halfX, minZ, sideShelfEnd),
-    aabb(-halfX, halfX, minZ, minZ + WALL_SHELF_DEPTH),
-    // Gondolas, including their endcaps.
-    ...gondolas.map((g) => aabb(g.x - GONDOLA.depth / 2, g.x + GONDOLA.depth / 2,
-      g.backZ - GONDOLA.end, g.frontZ + ENDCAP_DEPTH)),
+    ...wallShelves,
+    ...gondolas.map((g) => g.box), // endcaps included
   ];
 
   // Start on the sidewalk, facing the doors.
   const spawn = { x: 0, z: maxZ + SPAWN_OUT };
-  return { ...room, spawn, placements, gondolas, signs, colliders, sideShelfEnd, door, counter: COUNTER,
+  return { ...room, spawn, placements, gondolas, wallShelves, signs, colliders, sideShelfEnd, door, counter: COUNTER,
     stations: STATIONS, gumball: GUMBALL, dropBox: DROP_BOX, tvs, lamps };
 }
 

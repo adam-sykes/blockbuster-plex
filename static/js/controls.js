@@ -1,7 +1,9 @@
-// Pointer lock or touch, WASD walking with bounds, hover highlight and click-to-inspect.
+// Pointer lock or touch, WASD walking with bounds, hover highlight, click-to-inspect
+// and opening the store directory.
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { isTouch } from './device.js';
+import { closeDirectory, isDirectoryOpen, openDirectory, setDirectoryLayout } from './directory.js';
 import { blocked, computeLayout } from './layout.js';
 import { camera, renderer } from './scene.js';
 import { movieAt, setCaseScale, targets } from './shelf.js';
@@ -23,14 +25,18 @@ let occluders = [];
 export function setRoom(roomLayout, solidMeshes) {
   layout = roomLayout;
   occluders = solidMeshes;
+  setDirectoryLayout(layout);
   camera.position.set(layout.spawn.x, camera.position.y, layout.spawn.z);
   camera.rotation.set(0, 0, 0); // facing the storefront
 }
 
 // Whether the visitor is in the store, not on one of its screens.
-const active = () => (isTouch
+const inStore = () => (isTouch
   ? ['gate', 'start', 'modal'].every((id) => $(id).hidden)
   : controls.isLocked);
+// Whether walking and looking work. The directory pauses touch input, but not the
+// keyboard and mouse, which can carry on behind it.
+const active = () => inStore() && !(isTouch && isDirectoryOpen());
 
 function enter() {
   if (isTouch) {
@@ -56,7 +62,18 @@ function pick(point = centre) {
   return hit?.object.userData.indices?.[hit.instanceId] ?? null;
 }
 
+function toggleDirectory() {
+  if (isDirectoryOpen()) {
+    closeDirectory();
+  } else if (inStore()) {
+    if (isTouch) releaseInput();
+    openDirectory();
+    setHover(null);
+  }
+}
+
 function openModal(movie) {
+  closeDirectory();
   showModal(movie); // shown before unlocking so the start screen stays hidden
   if (isTouch) releaseInput();
   else controls.unlock();
@@ -71,14 +88,24 @@ controls.addEventListener('lock', hideScreens);
 controls.addEventListener('unlock', () => {
   keys.clear();
   setHover(null);
+  closeDirectory();
   if (!isModalOpen()) showStart();
 });
 
 document.addEventListener('mousedown', (event) => {
-  if (event.button === 0 && controls.isLocked && hovered !== null) openModal(movieAt(hovered));
+  if (event.button !== 0 || !controls.isLocked) return;
+  if (isDirectoryOpen()) closeDirectory(); // there is no cursor to aim at its button
+  else if (hovered !== null) openModal(movieAt(hovered));
 });
 document.addEventListener('keydown', (event) => {
-  if (event.code === 'Escape' && isModalOpen()) {
+  if (event.code === 'Tab') {
+    // On the store's screens Tab still moves between their buttons.
+    if (event.ctrlKey || event.altKey || event.metaKey || !(inStore() || isDirectoryOpen())) return;
+    event.preventDefault();
+    if (!event.repeat) toggleDirectory();
+  } else if (event.code === 'Escape' && isDirectoryOpen()) {
+    closeDirectory();
+  } else if (event.code === 'Escape' && isModalOpen()) {
     showStart();
   } else if (active()) {
     keys.add(event.code);
@@ -102,6 +129,28 @@ function tap(x, y) {
   if (id !== null) openModal(movieAt(id));
 }
 
+$('directory-close').addEventListener('click', closeDirectory);
+
+// The Map button acts on the finger lifting, not on click: browsers send no click for
+// a second finger, such as one tapping while a thumb holds the D-pad.
+let mapPointer = null;
+$('map-button').addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  event.stopPropagation(); // never the start of a look-drag or a tap
+  mapPointer = event.pointerId;
+});
+$('map-button').addEventListener('pointerup', (event) => {
+  event.stopPropagation();
+  if (event.pointerId !== mapPointer) return;
+  mapPointer = null;
+  const box = event.currentTarget.getBoundingClientRect();
+  if (event.clientX >= box.left && event.clientX <= box.right
+      && event.clientY >= box.top && event.clientY <= box.bottom) toggleDirectory();
+});
+$('map-button').addEventListener('click', (event) => {
+  if (event.detail === 0) toggleDirectory(); // keyboard or assistive technology
+});
+
 let releaseTouch = () => {};
 
 function releaseInput() {
@@ -118,6 +167,7 @@ if (isTouch) {
     tap,
     menu: () => {
       releaseInput();
+      closeDirectory();
       showStart();
     },
   });
@@ -140,5 +190,5 @@ export function updateControls(delta) {
   const { x: newX, z: newZ } = p;
   p.x = blocked(layout, newX, oldZ) ? oldX : newX;
   p.z = blocked(layout, p.x, newZ) ? oldZ : newZ;
-  if (!isTouch) setHover(pick()); // a finger picks where it taps
+  if (!isTouch) setHover(isDirectoryOpen() ? null : pick()); // a finger picks where it taps
 }

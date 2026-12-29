@@ -21,7 +21,10 @@
 <button id="mute" type="button" hidden>Sound: on (M)</button>
 
 <div id="touch-hud" hidden>
-  <button id="menu" type="button">&#9776; Menu</button>
+  <div id="hud-buttons">
+    <button id="menu" type="button">&#9776; Menu</button>
+    <button id="map-button" type="button" aria-controls="directory">Map</button>
+  </div>
   <div id="dpad" role="group" aria-label="Walk">
       <span class="diagonal">↖&#xFE0E;</span>
       <span>▲&#xFE0E;</span>
@@ -32,6 +35,23 @@
       <span class="diagonal">↙&#xFE0E;</span>
       <span>▼&#xFE0E;</span>
       <span class="diagonal">↘&#xFE0E;</span>
+  </div>
+</div>
+
+<div id="directory" role="dialog" aria-labelledby="directory-title" hidden>
+  <div id="directory-panel">
+    <div id="directory-head">
+      <h2 id="directory-title">STORE DIRECTORY</h2>
+      <button id="directory-close" type="button">&#10005; Close</button>
+      <ul id="legend">
+        <li class="you">You</li>
+        <li class="others">Other Shoppers</li>
+        <li class="releases">New Releases</li>
+        <li class="checkout">Checkout</li>
+      </ul>
+      <span id="directory-hint">Tab or click to close</span>
+    </div>
+    <div id="directory-view"><canvas id="directory-map" role="img" aria-label="Floor plan of the store"></canvas></div>
   </div>
 </div>
 
@@ -48,7 +68,7 @@
 <div id="start" class="screen" hidden>
   <div class="panel">
     <h1>BLOCKBUSTER PLEX</h1>
-    <p id="help">WASD to walk, mouse to look, click a movie to inspect it, Esc to pause.</p>
+    <p id="help">WASD to walk, mouse to look, click a movie to inspect it, Tab for the store map, Esc to pause.</p>
     <p id="status">Stocking the shelves...</p>
     <button id="enter">Enter the store</button>
     <button id="logout" type="button" hidden>Log out</button>

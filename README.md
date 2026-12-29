@@ -5,6 +5,7 @@ A low-poly, first-person browser app for browsing a Plex movie library like an o
 ## Features
 
 - **The store:** A lit strip-mall storefront and parking lot, sliding glass doors, genre aisles with featured endcaps, New Releases walls, a checkout counter with three cashiers, and ceiling TVs.
+- **Store directory:** A top-down floor plan of the genre aisles, New Releases walls and checkout, showing where you and the other shoppers are.
 - **Browsing:** Walk the aisles, point at a case to see its title, and click for the poster, year, runtime, rating, synopsis and a link that opens it in Plex.
 - **Sound:** Synthesized in the browser: store hum and lounge music, a door chime and case clicks.
 - **VIP parking (optional):** Reserved stalls for your top watchers, from Tautulli.
@@ -18,7 +19,8 @@ A low-poly, first-person browser app for browsing a Plex movie library like an o
 | WASD | Walk |
 | Mouse | Look |
 | Left click | Inspect the movie under the crosshair |
-| Esc | Pause, or close the movie details |
+| Tab | Open or close the store map; you can keep walking and looking, and a click closes it too |
+| Esc | Pause, or close the movie details or map |
 | M | Mute or unmute (remembered between visits) |
 
 On phones and tablets (a touch main pointer):
@@ -29,6 +31,7 @@ On phones and tablets (a touch main pointer):
 | Drag | Look |
 | Tap a case | Inspect the movie |
 | ☰ Menu | Pause, or log out |
+| Map | Open or close the store map |
 
 ## How movies are shelved
 
