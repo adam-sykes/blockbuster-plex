@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write
 
 jobs:
   build-and-push:
@@ -44,3 +45,42 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+
+      - name: Redeploy Portainer Stack
+        env:
+          PORTAINER_URL: ${{ secrets.PORTAINER_URL }}
+          PORTAINER_API_TOKEN: ${{ secrets.PORTAINER_API_TOKEN }}
+          PORTAINER_STACK_ID: ${{ secrets.PORTAINER_STACK_ID }}
+        run: |
+          set -euo pipefail
+          BASE_URL="${PORTAINER_URL%/}"
+
+          STACK_META=$(curl -fsS -H "X-API-Key: $PORTAINER_API_TOKEN" \
+            "$BASE_URL/api/stacks/$PORTAINER_STACK_ID")
+
+          ENDPOINT_ID=$(echo "$STACK_META" | jq -r '.EndpointId')
+          STACK_ENV=$(echo "$STACK_META" | jq -c '.Env // []')
+
+          STACK_FILE=$(curl -fsS -H "X-API-Key: $PORTAINER_API_TOKEN" \
+            "$BASE_URL/api/stacks/$PORTAINER_STACK_ID/file" | jq -r '.StackFileContent')
+
+          PAYLOAD=$(jq -n \
+            --arg content "$STACK_FILE" \
+            --argjson env "$STACK_ENV" \
+            '{stackFileContent: $content, env: $env, prune: false, pullImage: true}')
+
+          curl -fsS -X PUT \
+            -H "X-API-Key: $PORTAINER_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --max-time 120 \
+            -d "$PAYLOAD" \
+            "$BASE_URL/api/stacks/$PORTAINER_STACK_ID?endpointId=$ENDPOINT_ID" > /dev/null
+
+          echo "Portainer stack $PORTAINER_STACK_ID redeployed on endpoint $ENDPOINT_ID."
